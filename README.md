@@ -15,13 +15,25 @@ SAT 把长期设计原则（P）、可量化目标（G）、实证研究（R）�
 
 > **先读指南**：[AI 部署与使用指南（GitHub）](https://github.com/seekeyl/seekey-agent-toolkit/blob/main/docs/AI-DEPLOY.md) · [Raw 文本](https://raw.githubusercontent.com/seekeyl/seekey-agent-toolkit/main/docs/AI-DEPLOY.md) · [README Raw](https://raw.githubusercontent.com/seekeyl/seekey-agent-toolkit/main/README.md)
 >
-> 公开仓库**不提供 GitHub Release 或预编译发行包**；部署必须从公开源码构建，或核验并复用本机已有的官方/已构建产物。SAT 不会自动修改模型渠道、凭据或业务项目；所有示例只应在隔离目录或工作区 `tmp/` 中运行。
+> 当前公开仓库**没有 GitHub Release 或标签（0 个）**；部署前仍须通过 Releases 页面/API 实际核对，不得虚构下载地址。仅在已有可信本地包并核验通过时优先使用免安装包/预编译 JAR，否则从公开源码构建。SAT 不会自动修改模型渠道、凭据或业务项目；所有示例只应在隔离目录或工作区 `tmp/` 中运行。
 >
+> **部署前先探测**：操作系统与版本、CPU 架构、当前权限（目标目录可写性/是否已提权）、已有工具及版本（`java`、`javac`、`jar`、`mvn`、`git`，缺失也记录）、网络或离线条件、可信本地包/内网源/Maven 缓存。Windows 用 PowerShell、Git Bash/Linux/macOS 用 POSIX，不要混用命令；复制命令见指南第 2.2 节。
+
+**运行环境对照（按实际可用性从高到低匹配；只要求所选分支所需的依赖）**
+
+| 优先级 | 部署分支 | 仅需依赖 | 适用条件与核验 |
+| --- | --- | --- | --- |
+| 1 | 可信本地内置运行时免安装包（含 `runtime/` 的便携包，如 `seekey-agent-toolkit-1.0.0-windows-x64.zip`） | 无 Java、Maven、Git | 仅当已有可信本地包且 OS/CPU 架构匹配；核对版本 `1.0.0`、LICENSE、SHA-256，在全新目录解压后运行 `bin\sat.cmd --version` 或 `bin/sat --version`。公开仓库当前无 Release/预编译包，不虚构下载地址。 |
+| 2 | 可信本地预编译 fat JAR + 兼容 Java 21 运行环境 | Java 21+（`java`）；无需 `javac`、`jar`、`mvn`、Git | 核对 `seekey-agent-toolkit-1.0.0.jar` 的来源、版本、SHA-256；用 `java -jar` 或配套启动器验证。仅 JAR 时，`sat init` 可用内置模板，但宿主按文件读取四个 `SKILL.md` 仍需另从便携 ZIP/源码取得 `skills/` 目录。 |
+| 3 | JDK 21 + Maven 源码构建 | 完整 JDK 21+（`java`、`javac`、`jar`）+ Maven 3.9+；Git 可选 | 前两分支不可用或无可用可信本地包；Git 缺失时用公开源码归档，离线时用可信本地源码归档/内网包。Windows 用 `packaging\build-dist.ps1`，POSIX 用 `packaging/build-dist.sh`（脚本在 `sat-cli/` 子目录运行测试与打包）；首次构建需网络或内网 Maven 缓存/镜像。 |
+
+**项目事实核对**：当前版本 `1.0.0`（见 `sat-cli/pom.xml`、`bin/sat.cmd`、`bin/sat`，实际以 `--version` 为准）；启动方式为 `bin\sat.cmd`（Windows）、`bin/sat`（POSIX）或 `java -jar`。fat JAR 内置四个 Skill 资源供 `sat init` 离线读取模板，但宿主/模型按文件路径加载 `SKILL.md` 时仍需要独立的 `skills/` 目录（便携 ZIP 与源码包含；仅 JAR 分支须另行取得）。任何可信本地包都须核对来源、版本、LICENSE 与 SHA-256；校验失败立即停止该分支并回退下一分支或报告缺项。
+
 > **选择建议**
 >
-> - **首次部署、不确定宿主能力、或使用小模型** → [① 通用完整版](#sat-prompt-general)：步骤最完整，先检查环境、再备份、构建/复用与验收，高风险操作前确认。
-> - **已有 Orca + Astra + OMP 环境** → [② Orca 专用版](#sat-prompt-orca)：按本机实际路径替换示例路径，优先核验本地 Windows 免安装包，增补 `SOUL.md` 并做交接恢复与 Astra 验收。
-> - **宿主能力已验证**（能读文档、执行命令、读写文件）→ [③ 极简通用版](#sat-prompt-minimal)：最短提示词，仍要求备份、端到端验证和如实报告。
+> - **首次部署、不确定宿主能力、或使用小模型** → [① 通用完整版](#sat-prompt-general)：步骤最完整，先探测环境、再备份、按分支核验/构建与验收，高风险操作前确认。
+> - **已有 Orca + Astra + OMP 环境** → [② Orca 专用版](#sat-prompt-orca)：按本机实际路径替换示例路径，优先核验可信本地 Windows 免安装包，增补 `SOUL.md` 并做交接恢复与 Astra 验收。
+> - **宿主能力已验证**（能读文档、执行命令、读写文件）→ [③ 极简通用版](#sat-prompt-minimal)：最短提示词，仍要求探测/分支、备份、端到端验证和如实报告。
 > - 不确定宿主是否支持原生技能自动加载时，统一使用显式绝对路径读取 `SKILL.md`；不要把“未实测的自动加载”写成已验证。当前实测范围见下文“本地实测与未实测项”与指南第 12 节：Windows PowerShell 主路径和 Windows Git Bash POSIX 路径已实测；原生 Linux/macOS、Orca/Astra/OMP 宿主自动加载、特定小模型未实测。
 
 <a id="sat-prompt-general"></a>
@@ -36,12 +48,12 @@ SAT 把长期设计原则（P）、可量化目标（G）、实证研究（R）�
 【第一步：读取权威说明】
 1. 先读取 AI 部署指南：https://raw.githubusercontent.com/seekeyl/seekey-agent-toolkit/main/docs/AI-DEPLOY.md ，并读取 README：https://raw.githubusercontent.com/seekeyl/seekey-agent-toolkit/main/README.md 。
 2. 如果 raw 地址无法访问，改用 GitHub 页面 https://github.com/seekeyl/seekey-agent-toolkit/blob/main/docs/AI-DEPLOY.md 与 https://github.com/seekeyl/seekey-agent-toolkit/blob/main/README.md ；仍不可访问时，只在当前工作区 tmp 下的全新目录克隆 https://github.com/seekeyl/seekey-agent-toolkit.git （不覆盖已有目录、不绕过认证），再从本地读取 docs/AI-DEPLOY.md 与 README.md。
-3. 指南是本次部署命令、退出码与安全边界的依据；如与经验冲突，以公开仓库实际文件和指南为准。公开仓库没有 GitHub Release 或预编译发行包，不要假设存在现成安装包。
+3. 指南是本次部署命令、退出码与安全边界的依据；如与经验冲突，以公开仓库实际文件和指南为准。公开仓库当前没有 GitHub Release 或标签，不要假设存在现成安装包或编造下载地址。
 
-【第二步：检查环境并选择构建方式】
-4. 先判断当前操作系统与可用 shell：Windows 使用指南的 PowerShell 主路径，Git Bash/Linux/macOS 使用 POSIX 路径，不要把两种命令混用。检查 PowerShell/shell、JDK 21 或更高版本（构建需要 java、javac、jar）、Maven 3.9 或更高版本、Git（可选），并确认当前工作区有 tmp 目录可用于隔离测试。
-5. 缺依赖时只采用当前会话有效的变量或工具目录方案（例如将 JDK/Maven 解压到工具目录，只在当前进程设置 JAVA_HOME、PATH 或 SAT_MVN）；不要安装系统级软件、不改全局 PATH/注册表/profile、不下载来源不明的二进制。无法在当前权限内解决时停止并如实报告缺少项，不要跳过验证。
-6. 兼容的官方包核验与复用：如果当前环境已有官方提供且可核验的兼容 Windows 免安装包、便携 ZIP 或已构建产物，先核验来源、版本（当前为 1.0.0）、LICENSE 和 SHA-256，并在 tmp 下的全新目录解压做启动与自检；核验不了、缺失或版本不符时，按指南从公开源码构建（Windows 用 packaging\build-dist.ps1，POSIX 用 packaging/build-dist.sh；脚本会在 sat-cli 子目录运行 Maven 测试与打包）。不要使用假发行包、不要跳过测试、不要修改或删除仓库根目录 LICENSE。
+【第二步：探测环境、核对事实并选择部署分支】
+4. 先探测当前 OS、CPU 架构、当前用户权限（目标目录是否可写、是否已管理员/root）、已有工具及版本（java、javac、jar、mvn、git 分别实际运行 --version/-v 探测，缺失也记录）、网络或离线条件、可信本地包/内网源/Maven 缓存和当前工作区 tmp 可用性。Windows 使用指南的 PowerShell 主路径，Git Bash/Linux/macOS 使用 POSIX 路径，不要把两种命令混用。
+5. 核对项目真实版本（当前指南为 1.0.0，以 sat-cli/pom.xml、启动器与 --version 实测为准）、启动方式（bin\sat.cmd、bin/sat 或 java -jar）与 Skill 资源：按实际可用性从高到低匹配，只要求所选分支所需依赖——优先级 1：可信本地内置运行时免安装包（含 runtime/、bin/、skills/ 的便携包，核对 OS/CPU 架构、版本、LICENSE、SHA-256，在全新目录解压验证）；优先级 2：可信本地预编译 fat JAR（seekey-agent-toolkit-1.0.0.jar）配兼容 Java 21+ 运行环境（只需 java，无需 javac/jar/mvn/Git；仅 JAR 分支若需宿主按文件读取四个 SKILL.md，须另从便携 ZIP/源码取得 skills/ 目录，不能假设 JAR 自动生成目录）；优先级 3：完整 JDK 21+（java/javac/jar）+ Maven 3.9+ 从源码构建（Windows 用 packaging\build-dist.ps1，POSIX 用 packaging/build-dist.sh；脚本在 sat-cli 子目录运行测试与打包；Git 不可用时用公开源码归档，离线时用可信本地源码归档/内网包）。不要因缺少 Maven/Git 就放弃可用分支。
+6. 检查可信本地包、GitHub Releases 实际可用性（当前仓库没有 Release 或标签，仍需实际核对页面/API；没有就不得虚构下载地址）和 SHA-256；无校验、来源不可信或校验失败不得直接使用，应记录原因并回退下一分支或停止。缺依赖只在当前会话使用隔离工具目录和变量（如 SAT_JAVA_HOME、SAT_MVN、临时 PATH），优先用户级独立依赖；不要覆盖现有环境、不擅改全局/用户级 PATH/JAVA_HOME/注册表/profile，不下载来源不明的二进制；需要提权或系统级安装前先向用户说明并取得确认。无法满足任何可用分支所需依赖时停止并如实报告，不要跳过验证。
 
 【第三步：备份、隔离与安装】
 7. 部署前备份任何已存在的 SAT 目录、宿主提示/技能接入文件和将要修改的用户级 PATH 值，记录备份路径与恢复方法。目标已存在时不要覆盖：备份后使用新的版本化目录，或先向用户说明并获得确认。删除、覆盖、提权、注册系统级组件等不可逆或高权限操作必须先向用户说明并取得确认。
@@ -57,7 +69,7 @@ SAT 把长期设计原则（P）、可量化目标（G）、实证研究（R）�
 13. 额外做错误证据反例：提交缺少证据文件或哈希/状态不匹配的 done 结果，确认 step submit/verify 以非 0 退出、errors[].code 指出问题且任务不被误判完成；不得修改任务 JSON 或证据文件绕过门禁。不要在真实业务项目上做反例。
 
 【第六步：报告与收尾】
-14. 完成后报告：实际安装版本与 SAT_HOME/启动器绝对路径；业务项目隔离情况；备份路径与恢复方法；实际修改项（PATH 或提示文件，若未改也说明）；已实测的命令、退出码与结果；四技能是原生加载还是显式路径及核验情况；错误证据拦截结果；未实测项（例如原生 Linux/macOS、宿主自动加载、特定小模型）与已知限制；升级、卸载、回滚方法。失败时报告失败步骤、退出码、错误码和回滚状态；任何结果必须来自实际执行，不得虚构。
+14. 完成后报告：实际部署分支与原因、项目实际版本（--version/pom）、启动方式、SAT_HOME/启动器绝对路径、可信本地包/GitHub Releases 核对结果与 SHA-256 校验、Skill 资源取得方式（内置或另行取得，以及原生加载或显式路径）；业务项目隔离情况；备份路径与恢复方法；实际修改项（PATH 或提示文件，若未改也说明）；已实测的命令、退出码与结果；错误证据拦截结果；未实测项与已知限制；升级、卸载、回滚方法。失败时报告失败步骤、退出码、错误码、已尝试分支和回滚状态；任何结果必须来自实际执行，不得虚构。
 ```
 
 </details>
@@ -76,9 +88,9 @@ SAT 把长期设计原则（P）、可量化目标（G）、实证研究（R）�
 2. 若 raw 无法访问，改用 GitHub 页面 https://github.com/seekeyl/seekey-agent-toolkit/blob/main/docs/AI-DEPLOY.md 与 https://github.com/seekeyl/seekey-agent-toolkit/blob/main/README.md ，或只在当前工作区 tmp 下的全新目录克隆 https://github.com/seekeyl/seekey-agent-toolkit.git 后读取本地 docs/AI-DEPLOY.md 与 README.md；不要绕过认证。
 3. 本提示词不提供本机固定路径：优先从环境变量 SAT_SOURCE_DIR（已有本地源码时）和 SAT_HOME（部署目标）读取；未设置时按指南自动检测，或在当前工作区 tmp 下选择全新目录。也可把 <SAT_SOURCE_DIR>、<SAT_HOME> 作为明确占位符，替换为当前机器实际路径并先确认目录真实存在且属于用户授权范围；不要猜测 SOUL.md 的路径，也不要把任何示例路径当作事实。
 
-【环境与边界】
-4. 检查 Windows/PowerShell、JDK 21+（java/javac/jar）、Maven 3.9+、Git、目录写权限；缺依赖只在当前会话用变量或工具目录方案解决，不安装系统级软件。不要修改系统级 PATH/注册表/profile、模型或模型渠道（保留已有 DeepSeek 原厂 Flash 配置）、API 密钥、Codex HTTPS/代理设置、其他项目或其他程序；不要安装新的管理服务/守护进程；不要对真实业务项目运行 init，不输出任何凭据。
-5. 公开仓库没有 GitHub Release 或预编译发行包。优先核验并复用本地 Windows 免安装包：若 SAT_SOURCE_DIR 指向的本地源码目录已经构建出 dist\seekey-agent-toolkit-1.0.0-windows-x64.zip（含 runtime）或 dist\seekey-agent-toolkit-1.0.0.zip，先检查版本/License/来源，核对 dist\SHA256SUMS（若校验文件不存在，如实记录，并在全新目录解压实际运行验证，不编造哈希）；在 tmp 下全新目录解压并运行 bin\sat.cmd --version 与 project check 自检。产物缺失、过期或校验失败时，按指南从公开源码构建并部署到已确认的实际目标目录（SAT_HOME 或占位符 <SAT_HOME>）；不要假设 Release 或官方安装包存在。
+【环境探测与分支选择】
+4. 先探测 Windows 版本、PowerShell、CPU 架构、当前用户权限、已有 java/javac/jar/mvn/git 及版本、网络或离线条件、可信本地包/内网源/Maven 缓存和当前工作区 tmp；核对项目真实版本（当前 1.0.0，以 sat-cli/pom.xml、启动器与 --version 实测为准）、启动方式（bin\sat.cmd 或 java -jar）和 Skill 资源是否需另取。缺依赖只在当前会话用隔离变量/工具目录方案解决，不安装系统级软件；不要修改系统级 PATH/注册表/profile、模型或模型渠道（保留已有 DeepSeek 原厂 Flash 配置）、API 密钥、Codex HTTPS/代理设置、其他项目或其他程序；不要安装新的管理服务/守护进程；不要对真实业务项目运行 init，不输出任何凭据。
+5. 按实际可用性从高到低匹配分支，只要求所选分支依赖（不要因缺少 Maven/Git 放弃可用分支）：① 优先核验并复用可信本地 Windows 内置运行时免安装包（含 runtime/ 的便携包，如 SAT_SOURCE_DIR 构建出的 dist\seekey-agent-toolkit-1.0.0-windows-x64.zip），核对 OS/CPU 架构、版本、LICENSE、SHA-256，在 tmp 全新目录解压运行 bin\sat.cmd --version 自检；② 其次可信本地预编译 fat JAR（seekey-agent-toolkit-1.0.0.jar）+ 兼容 Java 21+ 运行环境，只需 java，用 java -jar 或配套启动器验证，仅 JAR 时若需宿主按文件读取四个 SKILL.md 须另从便携 ZIP/源码取得 skills/；③ 最后完整 JDK 21+ + Maven 3.9+ 从公开源码构建，Git 不可用时用源码归档，离线时用可信本地源码归档/内网包，部署到已确认目标（SAT_HOME 或 <SAT_HOME>）。检查可信本地包、GitHub Releases 实际可用性（当前仓库没有 Release 或标签，仍需实际核对，不虚构下载地址）和 SHA-256；dist\SHA256SUMS 或其他可信清单缺失时如实记录并在全新目录实际运行验证，不编造哈希；来源不可信或校验失败立即回退下一分支或停止。
 
 【备份与安装】
 6. 部署前备份已有部署目录（SAT_HOME 指向的目录，存在时不要覆盖）、要修改的用户级 PATH 当前值和 SOUL.md，记录备份路径与恢复方法。覆盖、删除、提权或不可逆操作先说明并取得用户确认；存在旧目录时优先保留旧目录并使用新版本目录。
@@ -91,7 +103,7 @@ SAT 把长期设计原则（P）、可量化目标（G）、实证研究（R）�
 【隔离测试、交接与 Astra 验收】
 10. 在工作区 tmp 下新建隔离示例项目，按指南完成：init → 填写最小有效文档 → project check → L2 task create → next/context → 真实运行检查并保存日志 → step submit → resume（含把示例工作区复制到新路径后恢复）→ acceptance check 与 verify；确认四个技能可读/符合当前加载方式；再提交缺少或篡改证据的反例，确认被非 0 退出与 errors[].code 拦截；不得触碰真实业务项目或修改任务/证据来伪造通过。
 11. 按 adapters/orca.md 与 adapters/prompts 验证单智能体或多智能体交接：交接只传 resume/next/context/step submit/verify 的 JSON 结果，不依赖聊天历史；保留现有 Astra、OMP、Codex 分工，不改变模型渠道或 Codex HTTPS 设置。
-12. 把版本、安装路径、备份、PATH/SOUL 修改项、测试证据、未实测项与使用方法汇总给 Astra 验收；人工验收和最终判定不得由执行智能体代签或自批。报告升级、卸载、回滚方法；高权限、覆盖或不可逆操作先向用户确认，任何结论必须来自实际执行，不虚构结果。
+12. 把部署分支/原因、项目与启动器实际版本、安装路径、启动方式、可信本地包/Release 核对与 SHA-256 结果、Skill 资源取得方式、备份、PATH/SOUL 修改项、测试证据、未实测项与使用方法汇总给 Astra 验收；人工验收和最终判定不得由执行智能体代签或自批。报告升级、卸载、回滚方法；高权限、覆盖或不可逆操作先向用户确认，任何结论必须来自实际执行，不虚构结果。
 ```
 
 </details>
@@ -100,18 +112,18 @@ SAT 把长期设计原则（P）、可量化目标（G）、实证研究（R）�
 ### ③ 极简通用版（已验证宿主）
 
 ```text
-你是已验证宿主上的 SAT 部署智能体。请先读取 https://raw.githubusercontent.com/seekeyl/seekey-agent-toolkit/main/docs/AI-DEPLOY.md 与 https://raw.githubusercontent.com/seekeyl/seekey-agent-toolkit/main/README.md ；若 raw 不可达，改用 GitHub 页面 https://github.com/seekeyl/seekey-agent-toolkit/blob/main/docs/AI-DEPLOY.md 与 https://github.com/seekeyl/seekey-agent-toolkit/blob/main/README.md ，或只在当前工作区 tmp 下的全新目录克隆 https://github.com/seekeyl/seekey-agent-toolkit.git 后读取本地 docs/AI-DEPLOY.md 与 README.md。
+你是已验证宿主上的 SAT 部署智能体。先读取 https://raw.githubusercontent.com/seekeyl/seekey-agent-toolkit/main/docs/AI-DEPLOY.md 与 https://raw.githubusercontent.com/seekeyl/seekey-agent-toolkit/main/README.md ；若 raw 不可达，改用 GitHub 页面 https://github.com/seekeyl/seekey-agent-toolkit/blob/main/docs/AI-DEPLOY.md 与 https://github.com/seekeyl/seekey-agent-toolkit/blob/main/README.md ，或只在当前工作区 tmp 下的全新目录克隆 https://github.com/seekeyl/seekey-agent-toolkit.git 后读取本地 docs/AI-DEPLOY.md 与 README.md。核对项目真实版本、启动方式与 Skill 资源是否另需取得，并实际检查 GitHub Releases（当前没有 Release/标签，不虚构下载地址）。
 
-按指南自动适配当前操作系统与依赖（路径自动检测，或使用通用环境变量 SAT_HOME、BIZ_PROJECT 及明确占位符，不硬编码本机目录）：能核验的官方/本地已构建产物才复用，否则从公开源码构建；部署 SAT CLI 与四个技能（统一入口 seekey-agent-toolkit 及 design-principles、project-goals、empirical-research，保留模板、清单与示例；原生加载仅在该宿主确认支持时使用，否则显式路径读取）。部署前备份已有内容；工具目录与业务项目隔离；仅按需修改当前用户级 PATH 并先备份，不改系统级配置、模型/渠道、其他项目或其他程序，不安装管理服务，不泄露凭据。确保保留 LICENSE。
+先探测 OS、CPU 架构、权限、已有 java/javac/mvn/git 及版本（缺失也记录）和网络/离线条件，再按可用性匹配：优先可信本地内置运行时免安装包，其次可信本地预编译 fat JAR + 兼容 Java 21 运行环境，最后 JDK 21 + Maven 源码构建（Git 不可用用源码归档，离线用可信本地/内网包或 Maven 缓存/镜像）；只要求所选分支依赖，可信本地包/内网包须核对来源、版本、LICENSE 与 SHA-256，校验失败回退下一分支或停止。路径自动检测或使用通用环境变量 SAT_HOME、BIZ_PROJECT 及明确占位符，不硬编码本机目录；部署前备份，工具目录与业务项目隔离，仅按需修改当前用户级 PATH 并先备份，不覆盖现有环境、不擅改全局 PATH/JAVA_HOME，不改模型/渠道等其他配置，不安装管理服务，不泄露凭据，保留 LICENSE；需提权或不可逆操作先确认。
 
-在全新隔离示例项目端到端验证启动器与 CLI、四个技能可读、init、文档检查、任务创建、next、真实证据提交、resume、acceptance check、verify，以及缺少或错误证据被拒绝；不要把示例运行在真实业务项目中。完成后报告安装版本与路径、备份与恢复方法、实际修改项、实测命令与结果、未实测项、使用方法和升级/卸载/回滚方式；高权限、覆盖或不可逆操作先向用户确认，任何结果不得虚构。
+在全新隔离示例项目端到端验证启动器与 CLI、四个技能可读、init、文档检查、任务创建、next、真实证据提交、resume、acceptance check、verify，以及缺少或错误证据被拒绝；不要把示例运行在真实业务项目中。完成后报告实际版本、部署分支与启动方式、可信包/Release/SHA-256 核对、Skill 资源取得方式、备份与恢复、实际修改项、实测命令与结果、未实测项、使用方法和升级/卸载/回滚方式；任何结果不得虚构。
 ```
 
 ## 交付物（离线可用）
 
 | 交付物 | 路径 | 说明 |
 | --- | --- | --- |
-| Fat JAR | `dist/seekey-agent-toolkit-1.0.0.jar` | 离线可运行，Java 21 字节码；依赖与技能模板全部内置 |
+| Fat JAR | `dist/seekey-agent-toolkit-1.0.0.jar` | 离线可运行，Java 21 字节码；依赖与 Skill 资源内置（`sat init` 可读取模板）；宿主按文件路径加载四个 `SKILL.md` 仍需 `skills/` 目录（便携 ZIP/源码提供） |
 | Windows 启动器 | `bin/sat.cmd` | 优先使用包内/仓库内置 jlink 运行时，其次 `SAT_JAVA_HOME`、`JAVA_HOME`、`PATH` |
 | POSIX 启动器 | `bin/sat` | `sh` 启动器；Git Bash 已实测，Linux/macOS 未实测 |
 | 便携 ZIP | `dist/seekey-agent-toolkit-1.0.0.zip` | 解压即用（需目标机 Java 21+）：`bin/`、`lib/`、`skills/`、`adapters/`、`examples/`、`docs/`、`.sat/`、`README.md`、`packaging/README.md` |
@@ -208,7 +220,7 @@ tmp/                               # 唯一临时目录（不提交；运行产�
 | Empirical Research | `skills/empirical-research/SKILL.md` | `docs/research/R-*.md` | 假设、可证伪预测、最低成本实验、指标、真实证据、真实 P/G 引用；结论四选一 `adopt/adapt/reject/ask` |
 | Unified Entry | `skills/seekey-agent-toolkit/SKILL.md` | 流程编排 | 按需加载 `init` / `analyze` / `research` / `develop` / `review` / `learn` 之一（`references/*.md`），协调三个核心技能 |
 
-核心技能可单独使用，例如只做原则检查 `sat principles check`、只做研究审计 `sat research audit`；统一入口只在需要完整任务流时加载对应流程。技能内容与模板同时内置于 fat JAR，`sat init` 从 classpath 读取模板，可独立离线运行。
+核心技能可单独使用，例如只做原则检查 `sat principles check`、只做研究审计 `sat research audit`；统一入口只在需要完整任务流时加载对应流程。技能内容与模板同时内置于 fat JAR，`sat init` 从 classpath 读取模板，可独立离线运行；宿主按文件路径加载四个 `SKILL.md` 时仍需 `skills/` 目录（便携 ZIP 与源码包含，见上方环境对照）。
 
 ## 命令参考
 

@@ -8,7 +8,7 @@ Seekey Agent Toolkit（SAT）是一个离线可运行的证据驱动开发流程
 > - Raw 文本：<https://raw.githubusercontent.com/seekeyl/seekey-agent-toolkit/main/docs/AI-DEPLOY.md>
 > - 仓库首页：<https://github.com/seekeyl/seekey-agent-toolkit>
 >
-> 本文不依赖预先存在的 `dist/`、GitHub Release、已安装的 SAT 或任何开发机路径；所有构建产物都由本文命令从公开源码生成。工具本身不访问网络、不调用模型 API、不执行证据中的 `command` 字段。
+> 本文不假设存在 `dist/`、GitHub Release、预编译包或任何开发机路径；所有构建产物均可由本文命令从公开源码生成；若已有可信本地免安装包或预编译 fat JAR，可按第 2.0/2.4 节核验复用。工具本身不访问网络、不调用模型 API、不执行证据中的 `command` 字段。
 
 ## 0. 给智能体的可复制指令
 
@@ -17,16 +17,17 @@ Seekey Agent Toolkit（SAT）是一个离线可运行的证据驱动开发流程
 ```text
 请直接阅读并严格按以下文档执行 SAT 的本地部署与最小示例验证：
 https://raw.githubusercontent.com/seekeyl/seekey-agent-toolkit/main/docs/AI-DEPLOY.md
+（raw 不可达时改用 https://github.com/seekeyl/seekey-agent-toolkit/blob/main/docs/AI-DEPLOY.md ，或在当前工作区 tmp 下全新目录克隆公开仓库后读取本地 docs/AI-DEPLOY.md 与 README.md；不要绕过认证。）
 
 执行约束：
-1. 先判断当前操作系统；Windows 使用“PowerShell 主路径”，Git Bash/Linux/macOS 使用“POSIX 路径”，不要把 PowerShell 与 sh 命令混用。
-2. 只在独立工具目录获取公开源码并构建；示例和测试只在全新项目目录或工作区 tmp 下的隔离目录运行。不得在本机真实业务项目中部署，不得修改其他项目。
-3. 不修改 PATH、shell profile、注册表、全局 Git/宿主配置或凭据；缺少依赖时按第 3 节给出仅当前会话有效的命令，或停下来请求人工处理。
-4. 不覆盖已存在的目录、文档或 .sat 状态；保留仓库根目录 LICENSE，不删除、不改写。不得在 SAT 源码目录执行 init。
-5. 不要用浏览器、Release 或已有 dist 代替构建；不要伪造命令输出或证据文件。
-6. 每次命令后检查退出码：0 继续；1 读取 JSON errors[].code 并修复；2 修正用法/配置；3 表示状态前置条件或等待人工，停止并报告；4 检查环境/文件权限。
-7. 不推送、不创建 Release、不输出任何 token/密钥/密码；克隆若要求凭据则停止报告，不要绕过认证。
-8. 完成后回报：操作系统与工具版本、SAT 目录、构建命令及退出码、最小示例 project check/verify 的结果、未实测项与任何提示。
+1. 先探测当前操作系统与版本、CPU 架构、当前权限（目标目录是否可写、是否已管理员/root）、已有工具与版本（java、javac、jar、mvn、git 分别实际运行探测，缺失也记录）、网络或离线条件、可信本地包/内网源/Maven 缓存与工作区 tmp 可用性。Windows 使用“PowerShell 主路径”，Git Bash/Linux/macOS 使用“POSIX 路径”，不要把 PowerShell 与 sh 命令混用。
+2. 核对项目真实版本（当前文档为 1.0.0，以 sat-cli/pom.xml、启动器与 --version 实测为准）、启动方式（bin\sat.cmd、bin/sat 或 java -jar）与 Skill 资源：按实际可用性从高到低匹配，只要求所选分支所需依赖——① 可信本地内置运行时免安装包（含 runtime/、bin/、skills/，核对 OS/CPU 架构、版本、LICENSE、SHA-256）；② 可信本地预编译 fat JAR + 兼容 Java 21+ 运行环境（只需 java；仅 JAR 分支若需宿主按文件读取四个 SKILL.md，须另取得 skills/ 目录）；③ 完整 JDK 21+ + Maven 3.9+ 从公开源码构建（Git 不可用时用源码归档，离线时用可信本地源码归档/内网包）。不要因缺少 Maven/Git 放弃可用分支。
+3. 核对可信本地包和 GitHub Releases 的实际可用性（当前仓库没有 Release 或标签；部署前仍要实际检查，没有就不得虚构下载地址）与 SHA-256；无校验、来源不可信或校验失败必须停止该分支、记录原因并回退下一分支或报告缺项，不得继续使用或伪造结果。
+4. 缺依赖时优先用户级独立依赖目录和当前会话变量（如 SAT_JAVA_HOME、SAT_MVN、临时 PATH），只在当前进程生效；不覆盖现有环境、不擅改全局/用户级 PATH/JAVA_HOME、shell profile、注册表或全局 Git/宿主配置；需要提权或系统级安装前先说明并取得用户确认。
+5. 只在独立工具目录获取/部署，示例和测试只在全新项目目录或工作区 tmp 下的隔离目录运行；不得对真实业务项目执行 init、不得修改其他项目；不覆盖已存在目录/文档/.sat；保留仓库根目录 LICENSE，不删除或改写；不得在 SAT 源码目录执行 init。
+6. 运行前核对启动器/JAR 实际版本与启动方式；每次命令后检查退出码：0 继续；1 读取 JSON errors[].code 并修复；2 修正用法/配置；3 表示状态前置条件或等待人工，停止并报告；4 检查环境/文件权限/启动器。
+7. 不推送、不创建 Release、不发布包；不输出任何 token/密钥/密码；克隆若要求凭据则停止报告，不要绕过认证；不伪造命令输出或证据文件。
+8. 完成后回报：OS/架构与工具版本、选中部署分支及原因、项目与启动器实际版本、可信包/Release/SHA-256 核对结果、Skill 资源取得方式、SAT 目录与启动方式、检测/构建命令及退出码、最小示例 project check/verify 的结果、未实测项与任何提示。
 ```
 
 ## 1. 实测范围、隔离目录与安全边界
@@ -44,7 +45,8 @@ https://raw.githubusercontent.com/seekeyl/seekey-agent-toolkit/main/docs/AI-DEPL
 
 硬约束：
 
-- **不改全局设置**：不设用户/系统环境变量、不改 `PATH`、不写用户 profile、不改全局 Git 或宿主配置；需要临时变量时只用当前进程的 `$env:...` 或 `export`。
+- **不改全局环境**：默认不修改系统/用户级环境变量、全局 `PATH`、`JAVA_HOME`、shell profile、注册表或全局 Git/宿主配置；需要临时变量时只用当前进程的 `$env:...` 或 `export`。如确需用户级 `PATH` 等变更，必须先向用户说明、备份旧值并记录恢复方法，提权前取得确认。
+- **优先用户级独立依赖**：缺 JDK/Maven 时优先解压到用户级独立工具目录，只在当前会话设置 `SAT_JAVA_HOME`、`SAT_MVN` 或临时 `PATH`；不要覆盖已有 JDK/Maven、不要擅改全局 `PATH`/`JAVA_HOME`，不要安装系统级软件。
 - **不覆盖项目**：`sat init` 幂等，不覆盖已有文件；仍然只在经确认的 `BIZ_PROJECT` 或全新 `DEMO` 上运行。不要为了升级删除业务项目的 `.sat/` 或 `docs/`。
 - **保留 LICENSE**：克隆、下载归档或复制工具目录时必须保留仓库根目录 `LICENSE`（Apache-2.0）及其提交历史；不要删除或修改它。
 - **不泄露凭据**：SAT 运行不需要令牌；调用 GitHub 只用公开 HTTPS。若 Git 输出凭据提示/令牌片段，停止并脱敏报告，不要写入文档、`.sat/`、日志或聊天。
@@ -52,96 +54,310 @@ https://raw.githubusercontent.com/seekeyl/seekey-agent-toolkit/main/docs/AI-DEPL
 
 ## 2. 前置环境与缺依赖处理
 
-### 2.1 平台与依赖
+### 2.0 先探测环境与部署分支
 
-| 项目 | 要求 | 用途 | 本次实测状态 |
+部署前先探测并记录以下事实（第 2.2 节提供可复制命令）：
+
+- 操作系统与版本、CPU 架构（如 x86_64、arm64）、当前用户/是否已管理员或 root、目标目录可写性；
+- 已有工具及版本：`java`、`javac`、`jar`、`mvn`（或 `mvn.cmd`）、`git`；缺失也要记录；
+- 网络或离线条件：GitHub/raw/API 是否可达、是否有可信内网包、本地 Maven 缓存或镜像、是否需要代理；
+- 已有可信本地包（运行时免安装包、预编译 fat JAR、源码归档）的来源、版本、`LICENSE` 与 SHA-256；
+- 当前工作区 `tmp`、备份位置和已有工具目录，避免覆盖已有部署。
+
+常用通用变量（按需只在当前会话设置，不要硬编码本机路径）：`SAT_HOME`（工具目录）、`SAT_SOURCE_DIR`（本地源码目录）、`SAT_RUNTIME_PACKAGE`（可信本地运行时免安装包）、`SAT_PRECOMPILED_JAR`（可信本地预编译 fat JAR）、`SAT_SOURCE_ARCHIVE`（可信本地源码归档）、`SAT_JAVA_HOME`、`SAT_MVN`、`MAVEN_ARGS`、`BIZ_PROJECT`（业务项目）。
+
+**按实际可用性从高到低匹配，只要求所选分支所需依赖：**
+
+| 优先级 | 部署分支 | 所选分支仅需要的依赖 | 适用条件与核验 |
 | --- | --- | --- | --- |
-| Windows PowerShell | Windows 10/11 + PowerShell 5.1 或更高（主路径） | 构建、示例 | 已实测 Windows 11 + Windows PowerShell 5.1 |
-| Git Bash / POSIX shell | `sh`、常用 Unix 工具（POSIX 路径） | 构建、示例 | 在 Windows Git Bash 实测；原生 Linux/macOS 未实测 |
-| JDK | 21 或更高，包含 `java`、`javac`、`jar`（构建用） | 编译/运行；`pom.xml` 使用 `--release 21` | 已实测 OpenJDK 26.0.1 构建、运行 |
-| Maven | 3.9 或更高，`mvn` / `mvn.cmd` | 在 `sat-cli/` 执行测试与打包 | 已实测 Maven 3.9.16 |
-| Git | 可选，建议安装 | 获取源码、升级、回滚 | 已实测 Git 2.56.1 |
-| `jlink` | 可选，仅完整 JDK（非 JRE，含 `jmods`） | 生成当前平台最小运行时 ZIP | 可选步骤，本次最小示例未启用 |
-| 网络 | 获取源码与 Maven 首次解析依赖时需要 | 构建阶段 | 运行 SAT 本身不需要网络 |
+| 1 | 内置运行时免安装包（含 `runtime/`、`bin/`、`skills/` 的便携包，如 `seekey-agent-toolkit-1.0.0-windows-x64.zip`） | 无 Java、Maven、Git | 仅当已有可信本地包且 OS/CPU 架构匹配；核对版本 `1.0.0`、`LICENSE`、SHA-256，在全新目录解压后运行 `bin\sat.cmd --version` 或 `bin/sat --version`。当前公开仓库没有 Release/预编译包，不可凭空假定存在；Linux/macOS 运行时未实测。 |
+| 2 | 预编译 fat JAR + 兼容 Java 21 运行环境 | 只需 `java` 21+（无需 `javac`、`jar`、`mvn`、Git） | 仅当已有可信本地 `seekey-agent-toolkit-1.0.0.jar` 与兼容 Java 21+；核对来源、版本、SHA-256，用 `java -jar` 或配套启动器验证。需要宿主按文件路径读取四个 `SKILL.md` 时仍须另取得 `skills/` 目录。 |
+| 3 | JDK 21 + Maven 源码构建 | 完整 JDK 21+（`java`、`javac`、`jar`）+ Maven 3.9+；Git 可选 | 前两分支不可用或没有可信本地包时；Windows 用 `packaging\build-dist.ps1`，POSIX 用 `packaging/build-dist.sh`（脚本在 `sat-cli/` 子目录运行测试与打包）。Git 不可用时下载公开源码归档；离线时使用可信本地源码归档/内网包；首次解析 Maven 依赖需网络或内网缓存/镜像。 |
 
-无需 Python、Node、数据库、服务端或模型 API。Windows 主路径不需要 Git Bash；POSIX 路径在 Windows 上通过 Git Bash 运行，原生 Linux/macOS 需按第 12 节复核。
+**项目事实核对（截至 2026-12-31）：**
 
-### 2.2 先做环境检查
+- **真实版本**：`1.0.0`（`sat-cli/pom.xml`、`bin/sat.cmd`、`bin/sat` 及构建脚本；部署时仍须以 `--version`、`pom.xml` 和启动器实际内容核对，不凭文件名假设）。
+- **启动方式**：Windows `bin\sat.cmd`，POSIX `bin/sat`，或 `java -jar <JAR>`。启动器依次查找包内/仓库 `runtime/`、`dist/win-runtime`，其次 `SAT_JAVA_HOME`、`JAVA_HOME`、`PATH` 的 `java`；仅 JAR 且无启动器时用 `java -jar`。
+- **Skill 资源是否另需取得**：fat JAR 内置 `skills/` 资源（4 个 `SKILL.md` 及 `templates/`、`checklists/`、`examples/`），`sat init` 可从 classpath 读取模板离线运行；但宿主/模型按**文件路径**读取 `SKILL.md` 时需要独立的 `skills/` 目录，便携 ZIP 与源码已包含它，**仅预编译 fat JAR 分支必须另行取得 `skills/` 与 `LICENSE`**，不能假设 JAR 会自动生成目录。
+- **Release 与本地包**：截至 2026-12-31，`seekeyl/seekey-agent-toolkit` 的 GitHub Releases 与标签均为 `0`；部署前仍须实际检查 Releases 页面或 API，当前没有 Release 时**不得虚构下载地址**。可信本地包必须核对来源、版本、`LICENSE` 与 SHA-256；无法核验时按第 2.4 节停止或回退。
+
+### 2.1 平台与依赖（按所选分支取用，不要全部强求）
+
+| 项目 | 分支 1：运行时免安装包 | 分支 2：JAR + Java 21 | 分支 3：源码构建 | 本次实测状态 |
+| --- | --- | --- | --- | --- |
+| Windows PowerShell | 仅解压与 `.cmd` 验证；可不装 Java/Maven | 运行 `java -jar`/启动器；无需 PowerShell 打包 | 建议 Windows 10/11 + PowerShell 5.1+ | 已实测 Windows 11 + PowerShell 5.1 |
+| Git Bash / POSIX shell | 仅解压与 `bin/sat` 验证 | 运行 `bin/sat` 或 `java -jar` | POSIX `sh`、常用 Unix 工具、解压工具 | Windows Git Bash 已实测；原生 Linux/macOS 未实测 |
+| Java | 不需要 | **仅需** `java` 21+（JRE 即可，无需 `javac`/`jar`） | 完整 JDK 21+（`java`、`javac`、`jar`；`pom.xml` 使用 `--release 21`） | 已实测 OpenJDK 26.0.1 构建、运行 |
+| Maven | 不需要 | 不需要 | 3.9+，`mvn` / `mvn.cmd`；在 `sat-cli/` 执行测试与打包 | 已实测 Maven 3.9.16 |
+| Git | 不需要 | 不需要 | 可选；获取源码、升级、回滚；不可用时用源码归档 | 已实测 Git 2.56.1 |
+| `jlink` | 不需要；包内 `runtime/` 已预先提供 | 不需要（使用已有 Java 21+） | 可选，仅完整 JDK（含 `jmods`）可生成当前平台运行时 | 可选步骤；Windows 运行时生成已实测，最小示例未启用 |
+| 网络 | 不需要（使用可信本地包） | 不需要（使用可信本地 JAR/Java） | 首次获取源码与 Maven 依赖需要；可用内网源码归档/本地 Maven 缓存或镜像 | 运行 SAT 本身不需要网络 |
+
+只需满足**所选分支**需要的依赖，不要把分支 3 的 JDK+Maven+Git 要求套到分支 1 或 2。无需 Python、Node、数据库、服务端或模型 API；Windows 主路径不需要 Git Bash，POSIX 路径在 Windows 上通过 Git Bash 运行，原生 Linux/macOS 需按第 12 节复核。
+
+### 2.2 先做环境检查（可复制探测命令）
+
+以下命令只做探测与报告（权限探测只在临时目录写一个探针文件并删除），不会安装软件或修改全局配置。Windows 使用 PowerShell，Git Bash/Linux/macOS 使用 POSIX 命令，不要混用。
 
 **Windows PowerShell：**
 
 ```powershell
-$ErrorActionPreference = 'Stop'
-Write-Host ("PowerShell {0}" -f $PSVersionTable.PSVersion)
-$java = Get-Command java.exe -ErrorAction SilentlyContinue
-$javac = Get-Command javac.exe -ErrorAction SilentlyContinue
-$jar = Get-Command jar.exe -ErrorAction SilentlyContinue
-$mvn = Get-Command mvn.cmd -ErrorAction SilentlyContinue
-$git = Get-Command git.exe -ErrorAction SilentlyContinue
-if (-not $java) { throw '缺少 java.exe：请安装 JDK 21+ 并设置 JAVA_HOME（见 2.3）' }
-if (-not $javac) { throw '缺少 javac.exe：需要完整 JDK 21+，不是 JRE（见 2.3）' }
-if (-not $jar) { throw '缺少 jar.exe：需要完整 JDK 的 bin 目录（见 2.3）' }
-& $java.Source -version
-& $jar.Source --version
-if (-not $mvn) { throw '缺少 mvn.cmd：请安装 Maven 3.9+ 并设置 SAT_MVN（见 2.3）' }
-& $mvn.Source -v
-if (-not $git) { Write-Warning '未检测到 git.exe；可改用第 4.1 节的公开归档下载方式，或先安装 Git' }
+$ErrorActionPreference = 'Continue'
+Write-Host ("OS: {0}" -f [System.Runtime.InteropServices.RuntimeInformation]::OSDescription)
+Write-Host ("CPU: {0}" -f [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)
+Write-Host ("PowerShell: {0}" -f $PSVersionTable.PSVersion)
+$principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
+Write-Host ("ElevatedAdmin: {0}" -f $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator))
+
+$probe = Join-Path ([System.IO.Path]::GetTempPath()) ("sat-perm-" + [Guid]::NewGuid().ToString('N'))
+try {
+    [System.IO.File]::WriteAllText($probe, 'probe')
+    Remove-Item -LiteralPath $probe -Force
+    Write-Host 'TempWrite: OK'
+} catch {
+    Write-Host ("TempWrite: FAIL - {0}" -f $_.Exception.Message)
+}
+
+$toolPaths = @{}
+foreach ($name in 'java.exe','javac.exe','jar.exe','mvn.cmd','git.exe') {
+    $cmd = Get-Command $name -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($cmd) {
+        $toolPaths[$name] = $cmd.Source
+        Write-Host ("{0}: {1}" -f $name, $cmd.Source)
+    } else {
+        Write-Host ("{0}: NOT FOUND" -f $name)
+    }
+}
+if ($toolPaths.ContainsKey('java.exe')) { & $toolPaths['java.exe'] -version 2>&1 | Select-Object -First 3 }
+if ($toolPaths.ContainsKey('javac.exe')) { & $toolPaths['javac.exe'] -version 2>&1 | Select-Object -First 2 }
+if ($toolPaths.ContainsKey('jar.exe')) { & $toolPaths['jar.exe'] --version 2>&1 | Select-Object -First 2 }
+if ($toolPaths.ContainsKey('mvn.cmd')) { & $toolPaths['mvn.cmd'] -v 2>&1 | Select-Object -First 4 }
+if ($toolPaths.ContainsKey('git.exe')) { & $toolPaths['git.exe'] --version 2>&1 | Select-Object -First 2 }
+
+Write-Host ("LocalPackageVars: SAT_RUNTIME_PACKAGE={0} SAT_PRECOMPILED_JAR={1} SAT_SOURCE_ARCHIVE={2}" -f [bool]$env:SAT_RUNTIME_PACKAGE, [bool]$env:SAT_PRECOMPILED_JAR, [bool]$env:SAT_SOURCE_ARCHIVE)
+if ($env:SAT_RUNTIME_PACKAGE) {
+    if (Test-Path -LiteralPath $env:SAT_RUNTIME_PACKAGE) {
+        Get-FileHash -Algorithm SHA256 -LiteralPath $env:SAT_RUNTIME_PACKAGE | Select-Object Path, Hash
+    } else {
+        Write-Host 'SAT_RUNTIME_PACKAGE: NOT FOUND'
+    }
+}
+if ($env:SAT_PRECOMPILED_JAR) {
+    if (Test-Path -LiteralPath $env:SAT_PRECOMPILED_JAR) {
+        Get-FileHash -Algorithm SHA256 -LiteralPath $env:SAT_PRECOMPILED_JAR | Select-Object Path, Hash
+    } else {
+        Write-Host 'SAT_PRECOMPILED_JAR: NOT FOUND'
+    }
+}
+
+$candidate = if ($env:SAT_RUNTIME_PACKAGE -and (Test-Path -LiteralPath $env:SAT_RUNTIME_PACKAGE)) {
+    '1-内置运行时免安装包（仍需核验架构/来源/SHA-256，并在全新目录实测）'
+} elseif ($env:SAT_PRECOMPILED_JAR -and (Test-Path -LiteralPath $env:SAT_PRECOMPILED_JAR) -and $toolPaths.ContainsKey('java.exe')) {
+    '2-预编译JAR+Java21运行环境（仍需核验版本/来源/SHA-256 与 Java 21+）'
+} elseif ($toolPaths.ContainsKey('javac.exe') -and $toolPaths.ContainsKey('jar.exe') -and $toolPaths.ContainsKey('mvn.cmd')) {
+    '3-JDK21+Maven源码构建'
+} else {
+    '依赖不足：见 2.3/2.4 补充用户级独立依赖或使用可信本地包/离线包'
+}
+Write-Host ("候选分支：{0}" -f $candidate)
+
+try {
+    $releaseResponse = Invoke-WebRequest -UseBasicParsing -Uri 'https://api.github.com/repos/seekeyl/seekey-agent-toolkit/releases' -Headers @{ 'User-Agent' = 'SAT-Deploy-Check' } -TimeoutSec 8
+    $parsedReleases = $releaseResponse.Content | ConvertFrom-Json
+    $releaseCount = if ($null -eq $parsedReleases) { 0 } else { @($parsedReleases).Count }
+    Write-Host ("GitHub Releases 数量：{0}" -f $releaseCount)
+} catch {
+    Write-Host ("GitHub Releases 查询失败或离线：{0}（不能据此假定存在 Release）" -f $_.Exception.Message)
+}
 ```
 
 **POSIX（Git Bash / Linux / macOS）：**
 
 ```sh
-set -eu
-command -v java >/dev/null 2>&1 || { echo '缺少 java：需要 JDK 21+'; exit 1; }
-command -v javac >/dev/null 2>&1 || { echo '缺少 javac：需要完整 JDK 21+'; exit 1; }
-command -v jar >/dev/null 2>&1 || { echo '缺少 jar：需要完整 JDK'; exit 1; }
-command -v mvn >/dev/null 2>&1 || command -v mvn.cmd >/dev/null 2>&1 || { echo '缺少 Maven：需要 Maven 3.9+ 或设置 SAT_MVN'; exit 1; }
-java -version
-mvn -v 2>/dev/null || mvn.cmd -v
-command -v git >/dev/null 2>&1 && git --version || echo '未检测到 git：可改用归档下载方式'
+set -u
+printf 'OS: %s\n' "$(uname -s 2>/dev/null || echo unknown)"
+printf 'Kernel: %s\n' "$(uname -r 2>/dev/null || echo unknown)"
+printf 'CPU: %s\n' "$(uname -m 2>/dev/null || echo unknown)"
+printf 'User: %s (uid=%s)\n' "$(id -un 2>/dev/null || echo unknown)" "$(id -u 2>/dev/null || echo unknown)"
+if [ -w "${TMPDIR:-/tmp}" ] 2>/dev/null; then echo 'TempWrite: OK'; else echo 'TempWrite: FAIL'; fi
+
+for tool in java javac jar mvn mvn.cmd git; do
+  if command -v "$tool" >/dev/null 2>&1; then
+    printf '%s: %s\n' "$tool" "$(command -v "$tool")"
+  else
+    printf '%s: NOT FOUND\n' "$tool"
+  fi
+done
+command -v java >/dev/null 2>&1 && java -version 2>&1 | head -n 3
+command -v javac >/dev/null 2>&1 && javac -version 2>&1 | head -n 2
+command -v jar >/dev/null 2>&1 && jar --version 2>&1 | head -n 2
+if command -v mvn.cmd >/dev/null 2>&1; then mvn.cmd -v 2>&1 | head -n 4; elif command -v mvn >/dev/null 2>&1; then mvn -v 2>&1 | head -n 4; fi
+command -v git >/dev/null 2>&1 && git --version 2>&1 | head -n 2
+
+printf 'LocalPackageVars: SAT_RUNTIME_PACKAGE=%s SAT_PRECOMPILED_JAR=%s SAT_SOURCE_ARCHIVE=%s\n' "${SAT_RUNTIME_PACKAGE:+set}" "${SAT_PRECOMPILED_JAR:+set}" "${SAT_SOURCE_ARCHIVE:+set}"
+if [ -n "${SAT_RUNTIME_PACKAGE:-}" ]; then
+  if [ -f "$SAT_RUNTIME_PACKAGE" ]; then
+    if command -v sha256sum >/dev/null 2>&1; then sha256sum "$SAT_RUNTIME_PACKAGE"; elif command -v shasum >/dev/null 2>&1; then shasum -a 256 "$SAT_RUNTIME_PACKAGE"; else echo 'SAT_RUNTIME_PACKAGE: 无 sha256 工具'; fi
+  else echo 'SAT_RUNTIME_PACKAGE: NOT FOUND'; fi
+fi
+if [ -n "${SAT_PRECOMPILED_JAR:-}" ]; then
+  if [ -f "$SAT_PRECOMPILED_JAR" ]; then
+    if command -v sha256sum >/dev/null 2>&1; then sha256sum "$SAT_PRECOMPILED_JAR"; elif command -v shasum >/dev/null 2>&1; then shasum -a 256 "$SAT_PRECOMPILED_JAR"; else echo 'SAT_PRECOMPILED_JAR: 无 sha256 工具'; fi
+  else echo 'SAT_PRECOMPILED_JAR: NOT FOUND'; fi
+fi
+
+if [ -n "${SAT_RUNTIME_PACKAGE:-}" ] && [ -f "$SAT_RUNTIME_PACKAGE" ]; then
+  BRANCH='1-内置运行时免安装包（仍需核验架构/来源/SHA-256，并在全新目录实测）'
+elif [ -n "${SAT_PRECOMPILED_JAR:-}" ] && [ -f "$SAT_PRECOMPILED_JAR" ] && command -v java >/dev/null 2>&1; then
+  BRANCH='2-预编译JAR+Java21运行环境（仍需核验版本/来源/SHA-256 与 Java 21+）'
+elif command -v javac >/dev/null 2>&1 && command -v jar >/dev/null 2>&1 && { command -v mvn >/dev/null 2>&1 || command -v mvn.cmd >/dev/null 2>&1; }; then
+  BRANCH='3-JDK21+Maven源码构建'
+else
+  BRANCH='依赖不足：见 2.3/2.4 补充用户级独立依赖或使用可信本地包/离线包'
+fi
+printf '候选分支：%s\n' "$BRANCH"
+
+if command -v curl >/dev/null 2>&1; then
+  releases_json=$(curl -fsSL --max-time 8 -H 'User-Agent: SAT-Deploy-Check' 'https://api.github.com/repos/seekeyl/seekey-agent-toolkit/releases' 2>/dev/null) || { releases_json=''; echo 'GitHub Releases 查询失败或离线（不能据此假定存在 Release）'; }
+  if [ -n "$releases_json" ]; then printf 'GitHub Releases 数量：%s\n' "$(printf '%s' "$releases_json" | grep -c '"tag_name"' || true)"; fi
+else
+  echo 'GitHub Releases 查询跳过：没有 curl（不能据此假定存在 Release）'
+fi
 ```
+
+候选分支只是根据本机变量和工具存在性给出的提示：分支 1/2 仍需核验可信本地包/架构/版本/SHA-256 与 Java 版本（≥21），没有可信本地包时不能把分支 2 当作可用；最终分支和原因要写入报告。
 
 ### 2.3 缺少依赖时的处理（只影响当前会话，不改全局）
 
-- **没有 JDK 21+**：安装或解压一个 JDK 21+（如 Eclipse Temurin、Microsoft Build of OpenJDK）到工具目录；然后在**当前 PowerShell 会话**设置变量并加入本会话 PATH（这不是全局配置）：
+- **缺少 Java 21+ 或版本低于 21**：分支 1 不需要 Java；分支 2/3 才需要。优先将用户级独立 Java 解压到独立工具目录，不覆盖已有 JDK、不修改系统/用户级 `PATH` 或 `JAVA_HOME`，只在当前会话设置 `SAT_JAVA_HOME`/`JAVA_HOME` 并把其 `bin` 临时置于当前会话 `PATH` 前面；需要管理员权限安装前先向用户说明并取得确认。当前 PowerShell 会话示例（把 `<USER_LEVEL_JDK_DIR>` 换成实际用户级目录）：
 
   ```powershell
-  $JdkHome = 'C:\tools\jdk-21'   # 替换为你解压 JDK 的真实目录
-  if (-not (Test-Path -LiteralPath (Join-Path $JdkHome 'bin\java.exe'))) { throw "JAVA_HOME 目录无效：$JdkHome" }
+  $ToolRoot = Join-Path $env:USERPROFILE 'seekey-tools'
+  $JdkHome = '<USER_LEVEL_JDK_DIR>'   # 例如 Join-Path $ToolRoot 'jdk-21'，必须是实际解压目录
+  if (-not (Test-Path -LiteralPath (Join-Path $JdkHome 'bin\java.exe'))) { throw "Java 目录无效：$JdkHome" }
+  $env:SAT_JAVA_HOME = $JdkHome
   $env:JAVA_HOME = $JdkHome
   $env:Path = "$JdkHome\bin;$env:Path"
-  java -version
-  javac -version
+  & (Join-Path $JdkHome 'bin\java.exe') -version
+  # 仅分支 3 需要：& (Join-Path $JdkHome 'bin\javac.exe') -version
   ```
 
   POSIX 同理，仅当前 shell 生效：
 
   ```sh
-  export JAVA_HOME="$HOME/.local/share/seekey-tools/jdk-21"   # 替换为实际解压目录
-  export PATH="$JAVA_HOME/bin:$PATH"
+  TOOL_ROOT="${XDG_DATA_HOME:-$HOME/.local/share}/seekey-tools"
+  JDK_HOME="<USER_LEVEL_JDK_DIR>"   # 例如 $TOOL_ROOT/jdk-21，必须是实际解压目录
+  export SAT_JAVA_HOME="$JDK_HOME"
+  export JAVA_HOME="$JDK_HOME"
+  export PATH="$JDK_HOME/bin:$PATH"
   java -version
+  # 仅分支 3 需要：javac -version && jar --version
   ```
 
-- **没有 Maven**：下载 Apache Maven 3.9+ 二进制包并解压到工具目录；不需要写入 PATH，`packaging/build-dist.ps1` 支持 `SAT_MVN` 指向 `mvn.cmd`，`packaging/build-dist.sh` 支持 `SAT_MVN` 指向 `mvn`：
+- **缺少 Maven（仅分支 3 需要）**：下载 Apache Maven 3.9+ 二进制包并解压到用户级独立目录；不需要写入 `PATH`，也不覆盖已有 Maven。`packaging/build-dist.ps1` 支持 `SAT_MVN` 指向 `mvn.cmd`，`packaging/build-dist.sh` 支持 `SAT_MVN` 指向 `mvn`：
 
   ```powershell
-  $env:SAT_MVN = 'C:\tools\apache-maven-3.9.x\bin\mvn.cmd'   # 替换为实际目录
+  $env:SAT_MVN = '<USER_LEVEL_MAVEN_DIR>\bin\mvn.cmd'   # 替换为用户级独立 Maven 的实际目录
   if (-not (Test-Path -LiteralPath $env:SAT_MVN)) { throw "SAT_MVN 不存在：$($env:SAT_MVN)" }
   & $env:SAT_MVN -v
   ```
 
   ```sh
-  export SAT_MVN="$HOME/.local/share/seekey-tools/apache-maven-3.9.x/bin/mvn"
+  export SAT_MVN="<USER_LEVEL_MAVEN_DIR>/bin/mvn"
   "$SAT_MVN" -v
   ```
 
-- **没有 Git**：按第 4.1 节 PowerShell 或第 5.1 节 POSIX 的公开归档下载方式获取源码；归档不含 `.git`，无法用 git 回滚，但可正常构建与使用。需要升级/回滚时按第 11 节保留旧目录。
-- **Maven 下载依赖失败**：首次 `mvn package` 需要解析 Picocli、Jackson、CommonMark、JUnit 与 Maven 插件；检查网络/代理或由管理员准备本地 Maven 仓库（常见为 `~/.m2/repository`）。不要在错误信息或日志中保留代理密码/令牌；不要为了跳过失败而删除测试或伪造结果。
-- **缺少 `jar` 工具**：`build-dist` 脚本需要 JDK 的 `jar` 生成 ZIP；保证 `JAVA_HOME` 或 PATH 中的 `jar` 来自完整 JDK（不是只有 `java` 的 JRE）。
-- **缺少 `jlink`**：跳过 jlink 步骤即可；只要有 Java 21+，fat JAR 与启动器仍可用。jlink 只能生成**当前操作系统与架构**的运行时，不能交叉生成其他平台运行时。
+- **缺少 Git（分支 3 获取源码时）**：分支 1/2 不需要 Git。分支 3 可用第 3.1 节/第 4.1 节的公开源码归档下载（网络可用时）或可信本地/内网源码归档；归档不含 `.git`，无法用 git 回滚，但可正常构建与使用。需要升级/回滚时按第 11 节保留旧目录。离线且没有本地源码归档时停止并报告，不编造下载地址。
+- **缺少 `jar` 工具**：分支 1/2 不需要；分支 3 的 `build-dist` 脚本需要完整 JDK 的 `jar` 生成 ZIP。`JAVA_HOME` 或临时 `PATH` 中的 `jar` 必须来自完整 JDK（不是只有 `java` 的 JRE）。
+- **缺少 `jlink`**：跳过 jlink 步骤即可；分支 1 使用已有可信运行时包，分支 2/3 使用已有 Java 21+ 与 fat JAR。jlink 只能生成**当前操作系统与架构**的运行时，不能交叉生成其他平台运行时。
+- **Maven 下载依赖失败或离线**：首次 `mvn package` 需要解析 Picocli、Jackson、CommonMark、JUnit 与 Maven 插件；见第 2.4 节的本地 Maven 缓存/内网镜像和离线处理。不要在错误信息或日志中保留代理密码/令牌；不要为了跳过失败而删除测试或伪造结果。无法解决时回退到可信本地免安装包/预编译 JAR，或停止报告缺失依赖。
+
+### 2.4 部署分支、回退、离线包与 Maven 缓存/镜像
+
+#### 分支 1：内置运行时免安装包（最优先，仅限可信本地包）
+
+1. 确认包来源可信、版本为 `1.0.0`、`LICENSE` 存在，且包内 OS/CPU 架构与本机匹配（例如 Windows x64 运行时包不能用于其他架构；当前公开仓库无 Release，不能自行编造下载链接）。
+2. 先核对 SHA-256（见下文“校验与失败处理”），再在全新目录解压，不覆盖已有安装目录。
+3. 检查包内 `bin\sat.cmd` 或 `bin/sat`、`runtime/`、`skills/`、`LICENSE`，运行 `--version` 与 `project check` 自检；此分支不需要 Java、Maven、Git。
+4. 包的运行时只支持其构建平台/架构；Linux/macOS 原生运行时未实测，不能承诺存在可用免安装包。
+
+#### 分支 2：预编译 fat JAR + 兼容 Java 21 运行环境
+
+1. 确认已有可信本地 `seekey-agent-toolkit-1.0.0.jar`；核对来源/版本/SHA-256。没有可信 JAR 时本分支不可用，不得从陌生地址下载同名文件。
+2. 运行 `java -version` 确认兼容 Java 21+（只需 `java`，不需要 `javac`/`jar`/`mvn`/Git）；最小启动验证：
+
+   ```powershell
+   # PowerShell：先激活当前会话的 Java 21+（如需要），再验证 JAR
+   java -version
+   java -jar '<PRECOMPILED_JAR>' --version
+   ```
+
+   ```sh
+   # POSIX：同样只需 Java 21+
+   java -version
+   java -jar '<PRECOMPILED_JAR>' --version
+   ```
+
+3. 如 JAR 来自便携包并带有 `bin/sat.cmd`/`bin/sat`，也可用配套启动器验证；仅 JAR 时用 `java -jar`。
+4. 需要宿主/模型按文件路径读取四个 `SKILL.md` 时，须另行从可信便携 ZIP 或源码归档取得 `skills/` 目录（并保留 `LICENSE`）；JAR 内置的 `skills/` 资源可供 `sat init` 模板使用，但不能假设 JAR 会自动把技能目录解压到文件系统。
+
+#### 分支 3：JDK 21 + Maven 源码构建（最后回退）
+
+1. 确认完整 JDK 21+（`java`、`javac`、`jar`）与 Maven 3.9+；Git 可选。
+2. 获取公开源码：有 Git 用第 3.1/4.1 节命令；无 Git 时用公开源码归档 `https://github.com/seekeyl/seekey-agent-toolkit/archive/refs/heads/main.zip`（仅在网络可用时；离线/内网环境用可信本地源码归档或内网包）。归档不含 `.git`，升级/回滚见第 11 节。
+3. 在 `sat-cli/` 子目录由脚本执行 Maven 测试与打包：Windows 用 `packaging\build-dist.ps1`，POSIX 用 `packaging/build-dist.sh`；不要直接跳过测试或根目录运行 `mvn package`。
+4. 构建后核对 JAR/ZIP 路径、实际版本与 SHA-256，再运行启动器与最小示例验收。分支 3 才需要 Maven 依赖；首次构建需网络或第 2.4 节的 Maven 缓存/镜像。
+
+#### 回退顺序与分支决策
+
+- 固定顺序：先尝试**分支 1**（若存在可信匹配的运行时免安装包），失败/缺失/架构不符 → **分支 2**（若存在可信预编译 JAR 与 Java 21+），失败/缺失/Java 不兼容 → **分支 3**（完整 JDK 21+ + Maven 3.9+ 源码构建；Git 缺失用源码归档）。
+- 缺少 Maven 或 Git 不是放弃分支 1/2 的理由；反之，只有 Java 而没有可信 JAR 也不能假装分支 2 可用。缺任何分支所需依赖时，优先补充用户级独立依赖或使用可信离线包；仍不满足则停止并如实报告缺失项。
+- 不覆盖已有 JDK/Maven/工具环境，不擅改系统/用户级 `PATH`、`JAVA_HOME`、注册表或 shell profile；仅在当前会话设置 `SAT_JAVA_HOME`、`SAT_MVN`、`MAVEN_ARGS` 或临时 `PATH`。如需提权/系统级安装，先说明原因并取得用户确认。
+- 选择结果与验证结果必须明确记录：OS/CPU 架构、工具及版本、选中的分支与原因、实际项目/启动器版本、可信包/Release 核对、SHA-256 结果、是否另行取得 `skills/`、实际退出码与未实测项。
+
+#### 离线/内网包与校验失败处理
+
+离线或内网部署时，先在联网/受控构建机（或管理员提供的内网发布系统）准备可信包：从公开源码构建并保留 `LICENSE`、`README.md`、`skills/`、`docs/`；如生成便携 ZIP/运行时 ZIP，保留完整产物和校验清单（POSIX `build-dist.sh` 在系统有 `sha256sum` 时会生成 `dist/SHA256SUMS`；PowerShell 下用 `Get-FileHash` 生成清单）。把可信包、校验清单和版本说明一起传入离线环境；**不要把 `tmp/` 作为唯一长期备份**，也不要把密钥/代理凭据写入包内。
+
+校验示例（把尖括号占位符替换为实际可信包路径/可信清单中的 SHA-256；不要凭记忆填写）：
+
+```powershell
+$Actual = (Get-FileHash -Algorithm SHA256 -LiteralPath '<PACKAGE_FILE>').Hash.ToLowerInvariant()
+$Expected = '<TRUSTED_SHA256_HEX>'
+Write-Host ("Actual:   {0}" -f $Actual)
+if ($Actual -ne $Expected.ToLowerInvariant()) { throw 'SHA-256 不匹配：停止，不要解压或执行该包' }
+Write-Host 'SHA-256 校验通过'
+```
+
+```sh
+if command -v sha256sum >/dev/null 2>&1; then ACTUAL=$(sha256sum '<PACKAGE_FILE>' | awk '{print $1}'); else ACTUAL=$(shasum -a 256 '<PACKAGE_FILE>' | awk '{print $1}'); fi
+EXPECTED='<TRUSTED_SHA256_HEX>'
+printf 'Actual: %s\n' "$ACTUAL"
+[ "$ACTUAL" = "$EXPECTED" ] || { echo 'SHA-256 不匹配：停止，不要解压或执行该包' >&2; exit 1; }
+echo 'SHA-256 校验通过'
+```
+
+- **校验失败**：立即停止该分支，不解压、不执行、不覆盖任何已有目录；记录期望/实际哈希（不要记录凭据）并重新获取可信包/清单，或回退下一分支。**无可信校验清单或无法核对来源**时，先记录“未验证”，向用户说明风险并取得同意后再决定是否仅在隔离目录做自检；不得把未校验包宣称为已验证。
+- **内网离线包**：优先使用管理员发布的内网包/二进制仓库，记录来源与版本；不要编造 GitHub 资产名或下载地址。当前 GitHub Releases/标签为 0，Release 分支目前不可用；若日后出现 Release，仍须按实际资产名、版本、架构、SHA-256 核对。
+- **Maven 本地缓存**：在可联网机器上用隔离的本地仓库目录准备依赖缓存（不要覆盖已有 `~/.m2/repository`），例如当前会话设置 `MAVEN_ARGS` 后运行构建；把该目录只读复制到离线/内网机器，然后在当前会话使用 `MAVEN_ARGS` 指定本地仓库并加 `-o` 离线模式（Maven 3.9+ 脚本支持 `MAVEN_ARGS`，`packaging/build-dist.*` 会继承；若使用自定义包装器可设置 `SAT_MVN` 指向它）。示例（替换 `<MAVEN_REPO_DIR>`）：
+
+  ```powershell
+  $env:MAVEN_ARGS = '-o -Dmaven.repo.local=<MAVEN_REPO_DIR>'
+  # 或指向内网镜像的 settings.xml：$env:MAVEN_ARGS = '-s <MAVEN_SETTINGS_XML>'
+  ```
+
+  ```sh
+  export MAVEN_ARGS="-o -Dmaven.repo.local=<MAVEN_REPO_DIR>"
+  # 或：export MAVEN_ARGS="-s <MAVEN_SETTINGS_XML>"
+  ```
+
+- **Maven 内网镜像**：在用户级独立 `settings.xml`（不要提交到仓库、不要写入明文凭据/代理密码）配置 `<localRepository>` 和 `<mirrors><mirror><mirrorOf>*</mirrorOf><url>https://maven.internal.example.invalid/repository/maven-public</url></mirror></mirrors>`（该 URL 只是 `.invalid` 占位，须替换为管理员提供的真实内网镜像地址），然后使用 `-s <MAVEN_SETTINGS_XML>`。如果缓存缺少依赖或镜像不可达，Maven 会失败；读取缺失的坐标/错误并报告，不删除测试、不跳过验证；必要时回退分支 1/2 或停止请求管理员补充离线缓存。
+- **缺依赖/校验失败停止规则**：无法补齐所选分支必需的 JDK/Maven/Git/离线包且无可信替代分支时，停止并报告缺少的组件、已尝试分支、退出码/错误、是否需要提权；不要为了“跑通”修改全局环境、覆盖已有工具或降低验收标准。
 
 ## 3. Windows PowerShell 主路径（从公开源码构建）
 
+> 本节是**分支 3**（完整 JDK 21+ + Maven 3.9+ 源码构建）的 Windows PowerShell 路径。已有可信本地运行时免安装包或预编译 fat JAR + Java 21+ 时，先按第 2.4 节分支 1/2 核验，不要重复构建；分支 3 才需要本节的 JDK 与 Maven。
+>
 > 以下所有命令都在 PowerShell 中执行；路径变量用引号/`-LiteralPath` 处理中文与空格。`$InstallRoot` 默认在用户目录下创建工具目录；**若只是验收/测试，请把它改为工作区 `tmp` 下的全新目录**，不要在本机真实部署。
 
 ### 3.1 设置变量并获取公开源码
@@ -275,6 +491,8 @@ if (-not (Test-Path -LiteralPath $Sat)) { throw "启动器不存在：$Sat" }
 
 ## 4. POSIX 路径（Git Bash / Linux / macOS）
 
+> 本节是**分支 3**（完整 JDK 21+ + Maven 3.9+ 源码构建）的 POSIX 路径；已有可信本地运行时免安装包或预编译 fat JAR + Java 21+ 时，先按第 2.4 节分支 1/2 核验，不要重复构建。
+>
 > 本次已在 Windows Git Bash 实测 POSIX 路径；原生 Linux/macOS 尚未在本次验收中实测，命令只使用 POSIX `sh`、Git、`chmod` 等通用工具。
 
 ### 4.1 获取公开源码、构建与调用
@@ -860,7 +1078,11 @@ satc "$DEMO" verify --json
 | 现象/错误 | 原因 | 处理 |
 | --- | --- | --- |
 | `未找到 seekey-agent-toolkit-1.0.0.jar` / `fat JAR not found` | 未构建或目录结构不对 | 回到第 3.2/4.1 节在源码中构建；确认 `dist\` 或 `sat-cli\target\` 下有 JAR；不要手建空 JAR |
-| `未找到 mvn` / `jar tool not found` | 缺少 Maven/JDK 工具或未设置会话变量 | 按 2.3 仅设置当前会话 `SAT_MVN`、`JAVA_HOME`；不要修改全局 PATH |
+| `未找到 mvn` / `jar tool not found` | 缺少 Maven/JDK 工具或未设置会话变量（仅分支 3 源码构建需要） | 按 2.3 仅设置当前会话 `SAT_MVN`/`SAT_JAVA_HOME`；不要修改全局 PATH；优先回退分支 1/2 |
+| `java` 缺失或版本低于 21 | 分支 2/3 需要 Java 21+；分支 1 不需要 | 使用用户级独立 Java 并通过当前会话变量激活（见 2.3）；不要覆盖已有 JDK/修改全局 `PATH`/`JAVA_HOME`；无法补齐时使用可信运行时包或停止 |
+| 可信本地包/内网包 SHA-256 不匹配或无法校验 | 下载/传输损坏、来源不可信、清单缺失 | 立即停止该分支，不解压/执行/覆盖；核对可信清单并重新获取正确包，或回退下一分支并报告 expected/actual 哈希（见 2.4） |
+| GitHub Releases 为 0 / 无法找到发行包 | 当前仓库无 Release/标签，公开下载地址不存在 | 不要虚构下载地址；只在可信本地包存在时走分支 1/2，否则按分支 3 从公开源码/归档构建或使用内网离线包 |
+| 离线且无本地包或 Maven 缓存/镜像 | 无法解析依赖或获取源码 | 优先使用可信本地/内网免安装包或预编译 JAR；分支 3 使用本地源码归档与 `MAVEN_ARGS` 本地缓存/镜像；仍缺失则报告缺项并停止 |
 | `git clone` 提示目录已存在 | 目标目录已存在 | 不要覆盖；用新目录，或按第 11 节升级/回滚 |
 | Maven 构建失败（依赖下载/网络） | 首次需解析 Maven 依赖，网络或仓库不可用 | 检查网络/代理或准备本地 Maven 仓库；不要删除测试或伪造验证；记录失败退出码并报告 |
 | `project check` 退出 1，错误 `PLACEHOLDER`/`FIELD_MISSING`/`REF_UNKNOWN` | 模板占位未填、字段缺失或引用不存在的 P/G/R/ADR | 按对应 Skill 填写并保持引用真实；不要保留未替换模板 |
@@ -982,13 +1204,17 @@ POSIX 原地升级同理使用 `git fetch origin main && git merge --ff-only ori
   - 本轮两个测试目录使用隔离的普通 ASCII 路径；含中文/空格的路径请严格使用本文的变量加引号写法与 `satc`（仓库的 `tests/e2e.sh` 覆盖中文/空格与复制恢复，但本次文档部署验收未另外复跑该场景）。
 - **部分实测**：POSIX 路径在 Windows Git Bash（同一环境的 POSIX shell）执行构建与最小示例，命令与原生 Linux/macOS 相同但原生 Linux/macOS 未实测；若目标机是 Linux/macOS，请按第 4.1/8 节复跑，并确认 ZIP 解压后的 `bin/sat` 执行位。
 - **未实测**：Orca/Astra 宿主的自动技能发现/提示词工作流、OMP 的 `skill://` 自动加载与项目级技能配置（本文件仅验证显式路径读取与 CLI 契约）；Windows jlink 运行时生成与运行时 ZIP 最小示例（可选步骤；现有 `packaging/build-runtime.ps1` 需完整 JDK 的 `jlink.exe`）；Qwen4-35B-A3B 等具体小模型推理；DSH/WorkBuddy 宿主界面；Linux/macOS 原生打包与运行时。
+- **文档更新的隔离验证（2026-12-31，不构成实际部署）**：更新后的第 2.2 节 PowerShell/POSIX 检测命令与分支 1/2/3 判定/回退示例只在项目 `tmp` 的全新隔离目录中验证（含 Markdown 渲染、链接、隐私与 diff 检查）；未实际部署、未修改 `PATH`/`JAVA_HOME`/宿主配置、未创建 Release。当前 GitHub Releases/标签仍为 `0`，分支 1/2 只有在可信本地包存在并核验后才能使用。
 - **已知限制**：SAT 不执行 `command` 字段，只静态复验证据与哈希/时限；证据中的命令与实际输出之间的因果关系由执行者与人工验收负责；无认证机制，人工项需在受信协作环境由人工显式批准；单工作区单活，不要并发写同一 `.sat/`；需要跨机器离线使用时请保留完整工作区与 `LICENSE`，不要只复制 `tmp/`。
 
 ## 13. 智能体完成前自查清单
 
-- [ ] 已获取公开源码到独立 `SAT_HOME`，未覆盖已存在目录；`LICENSE` 保留且未改动。
-- [ ] 构建在 `sat-cli/` 子目录通过打包脚本执行（不是仓库根目录直接 `mvn`）；能说明构建退出码与产物路径。
-- [ ] 启动器通过变量/绝对路径免 PATH 调用成功；未修改 PATH、profile、注册表、全局 Git/宿主配置或凭据。
+- [ ] 已探测并记录 OS/CPU 架构、权限、`java`/`javac`/`jar`/`mvn`/`git` 版本（缺失也记录）、网络/离线条件与可信本地包/缓存；按分支 1（运行时免安装包）→ 2（预编译 JAR + Java 21+）→ 3（JDK 21 + Maven 源码构建）匹配，只要求所选分支依赖，未因缺少 Maven/Git 放弃可用分支。
+- [ ] 已核对项目真实版本（当前 1.0.0，以 `pom.xml`/启动器/`--version` 为准）、启动方式与 Skill 资源是否需要另取；仅 JAR 分支已另行取得需要文件读取的 `skills/` 与 `LICENSE`，或明确标注限制。
+- [ ] 已实际核对可信本地包、GitHub Releases/标签（当前为 0）与 SHA-256；无 Release 时未虚构下载地址；校验失败/无法校验时已停止该分支并回退或报告，未把未校验包称为已验证。
+- [ ] 已获取公开源码/部署包到独立 `SAT_HOME`，未覆盖已存在目录；`LICENSE` 保留且未改动；分支 3 构建在 `sat-cli/` 子目录由打包脚本执行，能说明退出码与产物路径。
+- [ ] 启动器/`java -jar` 验证成功；未修改系统/用户级 PATH、`JAVA_HOME`、profile、注册表、全局 Git/宿主配置或凭据；用户级独立依赖与临时变量使用正确；提权前已确认。
+- [ ] 报告已包含实际部署分支与原因、版本、启动方式、SHA-256/Release 核对、Skill 资源取得方式、备份与恢复、修改项、验证结果与未实测项。
 - [ ] `BIZ_PROJECT` 与 `SAT_HOME` 分离；`init` 只在确认的新/业务项目运行，未覆盖已有文档。
 - [ ] 最小示例的 `project check`、`acceptance check`、`verify` 均退出码 0；未伪造证据，未手改任务 JSON 绕过门禁。
 - [ ] 三个核心 Skill 与统一入口可用显式路径读取；宿主接入未实测项已如实标注。

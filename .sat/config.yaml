@@ -1,0 +1,37 @@
+# Seekey Agent Toolkit (SAT) 自身工作区配置（自举示例）
+# 所有路径字段必须是项目内相对路径，使用 / 分隔；禁止绝对路径与 ..。
+version: 1
+project:
+  name: "Seekey Agent Toolkit"
+  root: "."            # 项目内容根目录（相对 .sat 所在目录），必须在工作区内
+  javaPackage: "com.seekey.seekeyagenttoolkit"
+  sourceRoot: "sat-cli/src/main/java"
+  tempDir: "tmp"       # 所有临时产物统一写入该目录
+docs:
+  principles: "docs/PRINCIPLES.md"
+  goals: "docs/GOALS.md"
+  architecture: "docs/ARCHITECTURE.md"
+  researchDir: "docs/research"
+  decisionsDir: "docs/decisions"
+rules:
+  placeholders:
+    - "TODO"
+    - "TBD"
+    - "PLACEHOLDER"
+    - "待填"
+    - "待补充"
+    - "待定"
+    - "\\{\\{[^}]+\\}\\}"
+  # 自举示例使用较长时间窗以保持离线样例可复现；真实项目建议使用 90/14 等更严格值
+  baselineMaxAgeDays: 3650
+  requireGuardrail: true
+  evidenceMaxAgeDays: 3650
+  evidenceMaxBytes: 10485760
+  resultMaxBytes: 2097152
+  requireGoalFromLevel: "L3"
+  humanAcceptanceFromLevel: "L4"
+  researchRequirePrincipleRef: true
+  researchRequireGoalRef: true
+  researchMinEvidence: 1
+context:
+  maxChars: 3500

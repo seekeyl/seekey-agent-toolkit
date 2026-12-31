@@ -1,0 +1,35 @@
+# SAT 示例工作区配置
+version: 1
+project:
+  name: "SAT 示例项目"
+  root: "."
+  javaPackage: "com.example.demo"
+  sourceRoot: "src/main/java"
+  tempDir: "tmp"
+docs:
+  principles: "docs/PRINCIPLES.md"
+  goals: "docs/GOALS.md"
+  architecture: "docs/ARCHITECTURE.md"
+  researchDir: "docs/research"
+  decisionsDir: "docs/decisions"
+rules:
+  placeholders:
+    - "TODO"
+    - "TBD"
+    - "PLACEHOLDER"
+    - "待填"
+    - "待补充"
+    - "待定"
+    - "\\{\\{[^}]+\\}\\}"
+  baselineMaxAgeDays: 3650
+  requireGuardrail: true
+  evidenceMaxAgeDays: 3650
+  evidenceMaxBytes: 10485760
+  resultMaxBytes: 2097152
+  requireGoalFromLevel: "L3"
+  humanAcceptanceFromLevel: "L4"
+  researchRequirePrincipleRef: true
+  researchRequireGoalRef: true
+  researchMinEvidence: 1
+context:
+  maxChars: 3500

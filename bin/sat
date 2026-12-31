@@ -1,0 +1,66 @@
+#!/bin/sh
+# Seekey Agent Toolkit (SAT) POSIX 启动器
+# 不修改全局配置；优先使用包内 jlink 运行时，其次 SAT_JAVA_HOME、JAVA_HOME、PATH 中的 java。
+set -eu
+
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+ROOT_DIR=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)
+VERSION="1.0.0"
+
+JAR=""
+if [ -n "${SAT_JAR:-}" ]; then
+  if [ -f "$SAT_JAR" ]; then
+    JAR="$SAT_JAR"
+  else
+    echo "[sat] SAT_JAR 指向的文件不存在：$SAT_JAR" >&2
+    exit 4
+  fi
+else
+  for candidate in \
+    "$ROOT_DIR/lib/seekey-agent-toolkit-$VERSION.jar" \
+    "$ROOT_DIR/seekey-agent-toolkit-$VERSION.jar" \
+    "$ROOT_DIR/dist/seekey-agent-toolkit-$VERSION.jar" \
+    "$ROOT_DIR/sat-cli/target/seekey-agent-toolkit-$VERSION.jar"
+  do
+    if [ -f "$candidate" ]; then
+      JAR="$candidate"
+      break
+    fi
+  done
+fi
+if [ -z "$JAR" ]; then
+  echo "[sat] 未找到 seekey-agent-toolkit-$VERSION.jar；请先运行 packaging/build-dist.sh（或设置 SAT_JAR）。" >&2
+  exit 4
+fi
+
+JAVA=""
+for candidate in \
+  "$ROOT_DIR/runtime/bin/java" \
+  "$ROOT_DIR/runtime/bin/java.exe" \
+  "$ROOT_DIR/runtime/win-x64/bin/java.exe" \
+  "$ROOT_DIR/dist/win-runtime/bin/java.exe"
+do
+  if [ -x "$candidate" ]; then
+    JAVA="$candidate"
+    break
+  fi
+done
+if [ -z "$JAVA" ] && [ -n "${SAT_JAVA_HOME:-}" ]; then
+  if [ -x "$SAT_JAVA_HOME/bin/java" ]; then
+    JAVA="$SAT_JAVA_HOME/bin/java"
+  elif [ -x "$SAT_JAVA_HOME/bin/java.exe" ]; then
+    JAVA="$SAT_JAVA_HOME/bin/java.exe"
+  fi
+fi
+if [ -z "$JAVA" ] && [ -n "${JAVA_HOME:-}" ]; then
+  if [ -x "$JAVA_HOME/bin/java" ]; then
+    JAVA="$JAVA_HOME/bin/java"
+  elif [ -x "$JAVA_HOME/bin/java.exe" ]; then
+    JAVA="$JAVA_HOME/bin/java.exe"
+  fi
+fi
+if [ -z "$JAVA" ]; then
+  JAVA="java"
+fi
+
+exec "$JAVA" ${SAT_JAVA_OPTS:-} -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -jar "$JAR" "$@"

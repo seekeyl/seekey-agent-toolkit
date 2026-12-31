@@ -1,0 +1,24 @@
+{
+  "taskId": "T-0001",
+  "stepId": "S1",
+  "status": "done",
+  "summary": "{{本步结果摘要：写清做了什么、结果如何}}",
+  "evidence": [
+    {
+      "id": "E1",
+      "type": "command",
+      "command": "{{实际执行过的命令；SAT 只记录不执行}}",
+      "exitCode": 0,
+      "summary": "{{证据说明}}",
+      "output": "{{粘贴真实输出；或改用 path 指向 tmp 下的真实日志文件}}"
+    }
+  ],
+  "acceptance": [
+    {
+      "acceptanceId": "S1-A1",
+      "status": "pass",
+      "evidenceIds": ["E1"],
+      "note": "{{说明证据如何支持该验收项}}"
+    }
+  ]
+}

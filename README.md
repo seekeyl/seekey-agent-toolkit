@@ -1,0 +1,370 @@
+# Seekey Agent Toolkit (SAT)
+
+面向小模型（如 Qwen4-35B-A3B 级别）的**证据驱动、单步可恢复、离线可移植**开发流程工具包。借鉴 [elemental-agent-skills](https://github.com/frankchu91/elemental-agent-skills) 的“技能、模板、清单、实例”理念，使用中文原创实现；不需要 Astra、Spring、数据库、服务端、Python、Node 或模型 API。
+
+SAT 把长期设计原则（P）、可量化目标（G）、实证研究（R）、架构决策（ADR）与 L1-L5 分级任务计划串成一条静态可检查的链路：
+
+- `sat next` 每次只给出**一个**当前步骤；
+- `sat context` 在字符预算内给出小模型可直接使用的精简上下文与结果 JSON 模板；
+- `sat step submit --file tmp/result.json` 只接受真实、未过期、哈希匹配的证据；缺失/失败/过期证据不会让步骤或任务被误判完成；
+- 自动验收与人工验收严格分离，人工项必须由人工负责人显式 `approve` / `reject`；
+- 所有状态以相对路径持久化在 `.sat/`，复制工作区到新路径（含中文与空格）后可 `sat resume` 继续；
+- 工具只读取和校验文档/JSON/证据，**从不执行**配置、任务或证据中的 `command` 字段。
+
+## 交付物（离线可用）
+
+| 交付物 | 路径 | 说明 |
+| --- | --- | --- |
+| Fat JAR | `dist/seekey-agent-toolkit-1.0.0.jar` | 离线可运行，Java 21 字节码；依赖与技能模板全部内置 |
+| Windows 启动器 | `bin/sat.cmd` | 优先使用包内/仓库内置 jlink 运行时，其次 `SAT_JAVA_HOME`、`JAVA_HOME`、`PATH` |
+| POSIX 启动器 | `bin/sat` | `sh` 启动器；Git Bash 已实测，Linux/macOS 未实测 |
+| 便携 ZIP | `dist/seekey-agent-toolkit-1.0.0.zip` | 解压即用（需目标机 Java 21+）：`bin/`、`lib/`、`skills/`、`adapters/`、`examples/`、`docs/`、`.sat/`、`README.md`、`packaging/README.md` |
+| Windows jlink 运行时 | `dist/win-runtime/` | 由 Microsoft Build of OpenJDK 21.0.5 的 `jlink` 生成（模块 `java.base java.logging java.xml`，约 53 MB） |
+| Windows 运行时 ZIP | `dist/seekey-agent-toolkit-1.0.0-windows-x64.zip` | 便携 ZIP + `runtime/`，不依赖全局 Java；`bin\sat.cmd` 已实测在 `JAVA_HOME` 为空且 PATH 不含 java 时启动 |
+| 校验值 | `dist/SHA256SUMS` | fat JAR、便携 ZIP、Windows 运行时 ZIP 的 SHA-256 |
+| 打包说明 | `packaging/README.md` | 源码构建、jlink、跨平台注意事项、验收脚本说明 |
+
+> 仓库根目录**仅 `README.md` 一个文件**；`pom.xml` 位于 `sat-cli/pom.xml`，临时产物统一写入 `tmp/`。发布与上传由人工在验收后进行，构建脚本不会发布任何内容。
+
+## 快速开始
+
+### 方式 A：解压便携包运行（离线）
+
+```sh
+unzip dist/seekey-agent-toolkit-1.0.0.zip -d /tmp/sat-pkg
+cd /tmp/sat-pkg/seekey-agent-toolkit-1.0.0
+chmod +x bin/sat          # ZIP 可能不保留 Unix 执行位；Windows 直接用 bin\sat.cmd
+./bin/sat --version
+./bin/sat project check --json          # 便携包根目录自带 .sat 与文档，可直接自检
+```
+
+Windows 运行时包 `seekey-agent-toolkit-1.0.0-windows-x64.zip` 解压后无需安装 Java：
+
+```bat
+cd seekey-agent-toolkit-1.0.0-windows-x64
+bin\sat.cmd --version
+bin\sat.cmd -C examples\demo-workspace project check --json
+```
+
+### 方式 B：在项目工作区初始化
+
+```sh
+# Windows 用 bin\sat.cmd，Git Bash/Linux 用 bin/sat；也可 java -jar dist/seekey-agent-toolkit-1.0.0.jar
+mkdir -p /tmp/my-project && cd /tmp/my-project
+<SAT目录>/bin/sat init --json
+# 按提示填写 docs/PRINCIPLES.md、docs/GOALS.md、docs/ARCHITECTURE.md（替换模板占位符）
+<SAT目录>/bin/sat project check --json
+```
+
+### 小模型单步循环
+
+```sh
+sat task create --title "补充离线说明" --level L2 --goal G1 --accept "说明覆盖离线步骤" --json
+sat next --json                         # 唯一下一步；只处理 data.step
+sat context --json --max-chars 2000     # 当前步骤精简上下文 + 结果模板
+# 执行当前步骤；真实运行命令并把输出保存到 tmp/ 或粘贴到 evidence.output
+# 写 tmp/result.json，然后：
+sat step submit --file tmp/result.json --json
+sat next --json                         # 重复，直到 state=completed
+sat acceptance check --json
+sat verify --json
+```
+
+所有命令支持 `--json`（输出统一 JSON 信封到 stdout）与 `-C/--project <目录>`（全局选项可放在子命令前后）。默认输出为中文可读文本。
+
+## 目录结构
+
+```text
+README.md                          # 根目录唯一文件
+bin/
+  sat                              # POSIX 启动器
+  sat.cmd                          # Windows 启动器（ASCII + CRLF）
+sat-cli/
+  pom.xml                          # Maven（Java 21）
+  src/main/java/com/seekey/seekeyagenttoolkit/...
+  src/test/java/com/seekey/seekeyagenttoolkit/...  # JUnit 5
+skills/
+  design-principles/               # SKILL.md、templates/、checklists/、examples/
+  project-goals/                   # SKILL.md、templates/、checklists/、examples/
+  empirical-research/              # SKILL.md、templates/、checklists/、examples/
+  seekey-agent-toolkit/            # 统一入口 SKILL.md、六流程 references/、templates/、checklists/、examples/
+docs/                              # SAT 自身的设计原则、目标、架构、研究与 ADR（自举示例）
+.sat/                              # SAT 自身工作区：config.yaml、index.json、evidence/research/...
+adapters/                          # Orca、DSH、WorkBuddy、通用 CLI 接入说明与 prompts/ 交接示例
+examples/
+  demo-workspace/                  # 正例工作区（project check / verify 通过）
+  broken-workspace/                # 反例工作区（project check 退出码 1）
+  run-example.sh                   # 可跑通端到端示例
+tests/e2e.sh                       # 完整端到端验收脚本（真实启动器/真实进程）
+packaging/                         # 构建脚本、运行时脚本、打包与跨平台说明
+dist/                              # 构建产物（fat JAR、便携 ZIP、jlink 运行时、校验值）
+tmp/                               # 唯一临时目录（不提交；运行产物）
+```
+
+## 三个核心 Skill 与统一入口
+
+四个技能均位于 `skills/`，均为中文、轻量、可独立加载；核心技能各有 `SKILL.md`、`templates/`、`checklists/`、`examples/`：
+
+| Skill | 入口 | 维护对象 | 核心规则 |
+| --- | --- | --- | --- |
+| Design Principles | `skills/design-principles/SKILL.md` | `docs/PRINCIPLES.md` 的 `P1`… | 每条须有原则、取舍依据、代价、适用边界、状态；引用真实 G；废弃保留编号 |
+| Project Goals | `skills/project-goals/SKILL.md` | `docs/GOALS.md` 的 `G1`… | 指标/基线/日期/目标值/护栏/度量方式；未知基线写“待测”且日期也写“待测”，不得编造；基线过期失败 |
+| Empirical Research | `skills/empirical-research/SKILL.md` | `docs/research/R-*.md` | 假设、可证伪预测、最低成本实验、指标、真实证据、真实 P/G 引用；结论四选一 `adopt/adapt/reject/ask` |
+| Unified Entry | `skills/seekey-agent-toolkit/SKILL.md` | 流程编排 | 按需加载 `init` / `analyze` / `research` / `develop` / `review` / `learn` 之一（`references/*.md`），协调三个核心技能 |
+
+核心技能可单独使用，例如只做原则检查 `sat principles check`、只做研究审计 `sat research audit`；统一入口只在需要完整任务流时加载对应流程。技能内容与模板同时内置于 fat JAR，`sat init` 从 classpath 读取模板，可独立离线运行。
+
+## 命令参考
+
+所有命令失败时输出 `errors[].code` 与 `errors[].hint`；下表退出码为统一约定。
+
+| 命令 | 作用 | 典型退出码 |
+| --- | --- | --- |
+| `sat init [--name N] [--java-package PKG] [--temp-dir DIR]` | 幂等创建 `.sat/config.yaml`、索引、目录与模板；已存在文件绝不覆盖；已有配置时忽略新选项并提示 | 0；配置非法 2 |
+| `sat project check` | 全项目静态校验：P/G/R/ADR/架构/占位符/真实引用/Java 包名/索引/任务/证据；已完成任务若验收失败报错 | 0 通过；1 失败 |
+| `sat principles check` | 校验 `docs/PRINCIPLES.md`（结构、必填字段、状态、占位符、引用） | 0 / 1 |
+| `sat goals check` | 校验 `docs/GOALS.md`（量化、基线待测/过期、日期、护栏、占位符、引用）；`BASELINE_PENDING` 仅提示 | 0 / 1 |
+| `sat research new --title T [--principle P1] [--goal G1]` | 按模板新建 `R-####-*.md`；编号自动递增；验证引用真实；草稿含占位符，需填写后审计 | 0；未知引用 1 |
+| `sat research audit` | 审计全部 `R-*.md`：六类章节、证据存在/非空/哈希/过期、真实 P/G、四选一结论 | 0 / 1（无文档仅提示） |
+| `sat task create --title T [--level L1-L5] [--goal G] [--description D] [--accept X]... [--human-accept X]... [--no-activate]` | 创建任务并生成 L1-L5 分级计划；活动任务未完成时拒绝静默切换；`rules.requireGoalFromLevel`（默认 L3）起必须 `--goal` | 0；校验失败 1；活动冲突 3 |
+| `sat task list` / `sat task show [ID]` / `sat task activate ID` | 查看摘要、详情、切换当前活动任务 | 0；无任务/不存在 3 |
+| `sat next [--task ID]` | 只返回当前唯一步骤；不推进状态。`ready`→0；`completed`→0；`awaiting_human`/`blocked`→3；证据失效 `invalid`→1 | 0 / 1 / 3 |
+| `sat context [--task ID] [--step S#] [--max-chars N]` | 生成小模型精简上下文（当前步骤、验收项、硬约束、结果/人工复核模板、相关目标/原则/研究/上一步摘要），严格受字符预算（300-100000，默认配置 3500） | 0；步骤不匹配/证据失效 1 |
+| `sat step submit --file tmp/result.json [--task ID]` | 提交当前步骤：校验证据与验收项；`failed`→1；`blocked`→3；等待人工→3（已保存自动项）；人工拒绝→1；完成→0 | 0 / 1 / 2 / 3 |
+| `sat resume` | 仅从磁盘恢复状态；必要时从 `.sat/tasks/` 重建 `.sat/index.json`；复制工作区后直接运行 | 0；证据失效 1 |
+| `sat acceptance check [--task ID] [--all]` | 逐项复验验收项与持久化证据；全部通过 0；失败/未完成/无效证据 1；仅等待人工 3 | 0 / 1 / 3 |
+| `sat verify [--task ID] [--all]` | 全量门禁：`project check` + 证据复验 + 所选任务（默认活动任务）验收；无任务时仅校验文档与规则 | 0；失败/未完成 1；仅等待人工 3 |
+
+`--help`、`--version` 退出 0；未知命令/缺少必需参数退出 2。
+
+### 退出码与 JSON 信封
+
+| 退出码 | 含义 |
+| --- | --- |
+| 0 | 成功 / 检查通过 / 步骤推进 / 任务完成 |
+| 1 | 校验或门禁失败（文档、引用、占位符、Java 包名、索引、证据缺失/失败/过期/篡改、验收未通过、步骤提交无效） |
+| 2 | 用法或配置错误（参数、`.sat/config.yaml` 非法、路径配置危险、不存在的 `--file`/越界结果文件） |
+| 3 | 状态前置条件不满足或等待人工（未初始化、无活动任务、活动任务冲突、步骤阻塞、等待人工判断、任务已完成无下一步提交） |
+| 4 | 内部错误（意外 I/O、模板缺失等；设置 `SAT_DEBUG=1` 可看堆栈） |
+
+`--json` 时 stdout 为纯 JSON（错误也如此）：
+
+```json
+{
+  "ok": true,
+  "command": "next",
+  "exitCode": 0,
+  "summary": "唯一下一步：S1 定位与影响分析（进度 0/3）",
+  "data": {},
+  "errors": [],
+  "warnings": []
+}
+```
+
+`ok` 等价于 `exitCode == 0`；`errors` / `warnings` 的元素结构为 `{severity, code, path, message, hint?}`。
+
+## 配置（`.sat/config.yaml`）
+
+默认配置由 `sat init` 生成；未知字段会被拒绝（退出 2），避免拼写错误被静默忽略。示例：
+
+```yaml
+version: 1
+project:
+  name: "我的项目"
+  root: "."                  # 项目内容根目录（相对 .sat 所在目录），必须在工作区内
+  javaPackage: "com.example.demo"
+  sourceRoot: "src/main/java" # project check 校验其中 .java 的 package 与目录结构
+  tempDir: "tmp"             # 唯一临时目录；不能是根目录本身
+docs:
+  principles: "docs/PRINCIPLES.md"
+  goals: "docs/GOALS.md"
+  architecture: "docs/ARCHITECTURE.md"
+  researchDir: "docs/research"
+  decisionsDir: "docs/decisions"
+rules:
+  placeholders: ["TODO", "TBD", "PLACEHOLDER", "待填", "待补充", "待定", "\\{\\{[^}]+\\}\\}"]
+  baselineMaxAgeDays: 90     # 已实测基线超过该天数报 BASELINE_EXPIRED
+  requireGuardrail: true
+  evidenceMaxAgeDays: 14     # 证据 observedAt 超过该天数报 EVIDENCE_EXPIRED
+  evidenceMaxBytes: 10485760
+  resultMaxBytes: 2097152
+  requireGoalFromLevel: "L3"
+  humanAcceptanceFromLevel: "L4"
+  researchRequirePrincipleRef: true
+  researchRequireGoalRef: true
+  researchMinEvidence: 1
+context:
+  maxChars: 3500
+```
+
+- 所有路径字段必须是项目内相对路径（允许 `/`，反斜杠会被规范化）；拒绝绝对路径、盘符/UNC、`..`、冒号与控制字符，并对符号链接/目录联接做真实路径复验。
+- `project.check` 的 Java 包名规则：`sourceRoot` 存在时，其中每个 `.java` 必须声明 `project.javaPackage` 或其子包，且目录与包声明一致；目录不存在仅提示。
+- 自举示例与示例工作区使用较长的 `baselineMaxAgeDays`/`evidenceMaxAgeDays`（3650）以保持离线样例可复现；真实项目建议使用 90/14 或更严格值。
+
+## 持久化布局
+
+| 路径 | 内容 |
+| --- | --- |
+| `.sat/config.yaml` | 项目规则与路径配置（相对路径） |
+| `.sat/tasks/T-XXXX.json` | 任务 JSON：级别、目标/原则/研究引用、验收项、L1-L5 计划、每步状态与 `result`（证据元数据 + 验收结果 + 人工决策）、history |
+| `.sat/index.json` | 任务摘要与 `activeTaskId`；可由 `.sat/tasks/` 无损重建（`sat resume`） |
+| `.sat/evidence/<task>/<step>/` | 提交时落盘的持久证据；任务 JSON 中仅保存相对工作区的 POSIX 路径、SHA-256、大小、observedAt/expiresAt |
+| `tmp/result.json` / `tmp/human-review.json` | 约定的结果文件与人工复核文件；临时写入（含原子替换临时文件）统一在 `tmp/` |
+| `docs/PRINCIPLES.md` / `docs/GOALS.md` / `docs/research/R-*.md` / `docs/ARCHITECTURE.md` / `docs/decisions/ADR-*.md` | 长期文档资产 |
+
+写入顺序：`step submit` 校验全部证据并落盘 → 更新任务 JSON → 更新索引；任务 JSON 是事实来源。工作区整体复制到新路径后所有引用仍有效，不保存绝对路径。
+
+### 步骤结果 JSON（`tmp/result.json`）
+
+```json
+{
+  "taskId": "T-0001",
+  "stepId": "S2",
+  "status": "done",
+  "summary": "执行示例检查并保存真实日志。",
+  "evidence": [
+    {
+      "id": "E1",
+      "type": "command",
+      "command": "sh scripts/check.sh tmp/clean.txt",
+      "exitCode": 0,
+      "summary": "示例检查通过",
+      "path": "tmp/check.log"
+    }
+  ],
+  "acceptance": [
+    {"acceptanceId": "S2-A1", "status": "pass", "evidenceIds": ["E1"], "note": "范围受控"},
+    {"acceptanceId": "S2-A2", "status": "pass", "evidenceIds": ["E1"], "note": "退出码 0 且日志已保存"}
+  ]
+}
+```
+
+- `taskId` 省略时取当前活动任务（若填写必须一致）；`stepId` 省略时取当前步骤（若填写必须匹配）；`status` 仅 `done` / `failed` / `blocked`。
+- `evidence[].type`：`command` / `test`（必须 `command` + 整数 `exitCode` + `path` 或 `output`；`command` 仅元数据，**绝不执行**）、`file`（必须 `path`）、`note` / `review` / `measurement`（`content` 或 `path`）。`path` 必须是工作区内相对路径；来自 `tmp/` 等的文件会复制到 `.sat/evidence/<task>/<step>/`，已在 `.sat/evidence/` 内的直接引用。`output`/`content` 会写成持久文本证据。
+- `observedAt` 缺省为提交时刻；不能晚于当前时间，且按 `evidenceMaxAgeDays` 判过期；可选 `expiresAt`；证据文件必须非空且不超过 `evidenceMaxBytes`；`sha256` 在落盘时计算并用于后续复验。
+- `status=done` 只接受状态为 `pass` 的证据（`command`/`test` 退出码必须为 0）；失败结果用 `status=failed` 记录，不推进步骤。`acceptance` 必须逐项覆盖当前步骤验收项（含人工项）；自动项必须 `status=pass` 且引用真实证据；人工项即使自报 `pass` 也不生效，必须看 `humanDecisions`。
+- `failed` 记录尝试并保持 `pending`（退出 1）；`blocked` 进入阻塞（退出 3）；解除后可重新提交完整 `done`。
+- 结果文件大小受 `resultMaxBytes` 限制；未知字段、重复验收项、缺少验收项、占位符（`{{...}}`、TODO 等）都会被拒绝。
+
+### 人工复核 JSON（`tmp/human-review.json`）
+
+默认 L4/L5 的最后一步自动包含 `mode=human` 验收项；也可用 `--human-accept "..."` 追加。自动项通过后若人工项未决，`step submit` 返回退出 3 并保存待审结果，任务保持 `awaiting_human`。人工负责人单独审阅后提交：
+
+```json
+{
+  "taskId": "T-0001",
+  "stepId": "S7",
+  "status": "done",
+  "summary": "人工验收记录",
+  "humanDecisions": [
+    {
+      "acceptanceId": "AC-2",
+      "decision": "approve",
+      "reviewer": "验收人甲",
+      "note": "已核对证据与护栏，满足要求"
+    }
+  ]
+}
+```
+
+- `decision` 只能 `approve` 或 `reject`；`reviewer` 与 `note` 必填且不得是占位符（执行者/模型不得代签）；`decidedAt` 可省略（默认提交时间）。
+- 批准且自动项仍有效 → 步骤/任务完成；拒绝 → 步骤退回 `pending`、任务回到 `in_progress`（退出 1）；仅部分批准 → 继续等待（退出 3）。
+- 等待期间若自动证据过期或被删除/篡改，批准时会复验失败并拒绝完成。
+
+## L1-L5 分级计划
+
+| 级别 | 适用场景 | 步骤数 | 计划内容 |
+| --- | --- | --- | --- |
+| L1 | 单点微改、低风险 | 2 | S1 实施并自检 → S2 验收与交付 |
+| L2 | 范围清晰的小改 | 3 | S1 定位与影响分析 → S2 实施与验证 → S3 验收与交付 |
+| L3 | 需对齐目标/原则与取舍（默认起需 `--goal`） | 5 | S1 分析目标与影响 → S2 研究与决策核对 → S3 实施变更 → S4 验证与回归 → S5 审查与验收 |
+| L4 | 跨模块、需要实证决策（默认含人工验收） | 7 | S1 基线与目标确认 → S2 实证研究与决策 → S3 设计与方案评审 → S4 分阶段实施 → S5 集成验证 → S6 独立审查 → S7 验收与人工交接 |
+| L5 | 高风险、长期影响（默认含人工验收） | 9 | S1 基线护栏范围 → S2 假设与最低成本实验 → S3 决策记录与方案评审 → S4 回滚与可观测设计 → S5 小步实施 → S6 端到端与回归验证 → S7 护栏与失效场景验证 → S8 文档更新与复盘 → S9 验收与人工交接 |
+
+每一步包含 `objective`、`actions`、`inputs`、`deliverables`、`evidenceRequired` 与 `acceptance`；最终步的验收项与任务级 `acceptance` 一致。`task create --json` 返回完整计划摘要，`next` 只返回当前步骤，避免小模型提前执行后续步骤。
+
+## 核心技能格式速览
+
+### 设计原则 `docs/PRINCIPLES.md`
+
+`## P1 标题` + `- 原则:`、`- 取舍依据:`、`- 代价:`、`- 适用边界:`、`- 状态:`（active/draft/deprecated）、可选 `- 关联目标: G1, G2`。未写代价或只写口号会被检查器拒绝。详见 `skills/design-principles/`。
+
+### 项目目标 `docs/GOALS.md`
+
+`## G1 标题` + `- 指标:`、`- 基线:`、`- 基线实测日期:`、`- 目标值:`、`- 目标日期:`、`- 护栏:`、`- 度量方式:`、`- 状态:`。已实测基线必须含数值且日期未过期；未知写 `待测` 且日期也写 `待测`（提示 `BASELINE_PENDING`，不编造）。详见 `skills/project-goals/`。
+
+### 实证研究 `docs/research/R-*.md`
+
+一级标题含 `R-####`；元数据含 `创建日期` 与 `结论`（严格 `adopt` / `adapt` / `reject` / `ask`）；章节：`关联原则`、`关联目标`、`假设`、`可证伪预测`、`最低成本实验`、`指标`、`证据`、`结论说明`。证据条目必须有 `id`、`path`、`observedAt`、`summary`（可选 `expiresAt`、`sha256`）；文件缺失、为空、哈希不符或过期均失败。详见 `skills/empirical-research/`。
+
+### 架构与决策记录
+
+- `docs/ARCHITECTURE.md` 必须含 `概览`、`组件`、`数据与持久化`、`决策记录` 章节。
+- `docs/decisions/ADR-*.md`：一级标题 `# ADR-0001 标题`；元数据 `状态`（proposed/accepted/superseded/rejected）、`日期`、`关联原则`、`关联目标`；章节 `背景`、`决策`、`后果`。
+- 所有文档禁止占位符；`P#`/`G#`/`R-####`/`ADR-####` 引用必须真实存在（`project check` 全局扫描；代码块内除外）。
+
+## 宿主接入（Orca / DSH / WorkBuddy / 通用 CLI）
+
+接入说明、提示词与单/多智能体交接模板位于 `adapters/`，**不修改全局配置**，不需要宿主 SDK：
+
+- `adapters/orca.md`：Orca 单会话与多会话交接、协调者/执行者/人工负责人分工。
+- `adapters/dsh.md`：DSH 项目级技能挂载与提示词接入说明（按本地 DSH 版本实际入口适配；不假设私有 API）。
+- `adapters/workbuddy.md`：WorkBuddy 工作区级提示接入（UI 入口以本地版本为准）。
+- `adapters/generic-cli.md`：通用 CLI + 任意模型/编排器的循环、退出码驱动与离线运行。
+- `adapters/prompts/`：`single-agent.md`、`coordinator.md`、`worker.md`、`human-reviewer.md`。
+- 单智能体交接：`skills/seekey-agent-toolkit/templates/handoff-single.md`；多智能体交接：`handoff-multi.md`。
+
+### 本地实测与未实测项（截至 2026-12-31）
+
+| 项目 | 状态 | 说明 |
+| --- | --- | --- |
+| fat JAR + 通用 CLI 全流程 | **已实测** | `tests/e2e.sh` 使用真实启动器/真实进程全部通过；JUnit 24 个测试通过 |
+| `bin/sat.cmd`（Windows，含包内 jlink 运行时、无全局 Java） | **已实测** | 解压 `windows-x64.zip` 后，在 `JAVA_HOME` 为空且 PATH 不含 java 的环境启动并 `project check` 通过；中文/空格路径通过 |
+| `bin/sat`（POSIX） | **Windows Git Bash 已实测** | 在同一环境完成全部端到端场景；Linux/macOS 未实测 |
+| Windows jlink 运行时（JDK 21.0.5 Microsoft Build） | **已实测** | `dist/win-runtime/` 与 `windows-x64.zip` 内 `runtime/` 实际启动运行 |
+| 便携 ZIP 解压离线运行 | **已实测** | 在 `tmp/` 隔离解压，取消代理环境变量，完成 L1 任务并 `verify`；解压根目录 `project check` 通过 |
+| 复制到中文+空格路径后恢复 | **已实测** | 复制工作区后在新路径 `resume`、完成剩余步骤并 `verify`；删除证据后复验失败 |
+| L4 人工验收 | **已实测** | 未决时退出 3，不完成；人工 `approve` 后完成；拒绝退回在 JUnit 中覆盖 |
+| PowerShell 打包脚本 `build-dist.ps1` | **已实测** | 在 Windows PowerShell 中实际完成 Maven 测试打包，并生成便携 ZIP 与 Windows 运行时 ZIP；`build-runtime.ps1` 仅通过语法解析（实际运行时由 `build-runtime.sh` 在 Git Bash 用 JDK 21.0.5 生成） |
+| Orca 宿主提示词/多 worker 适配 | **未实测（宿主端）** | 本次在 Orca 会话中开发并运行 CLI 测试，但未另起 Orca worker/小模型执行 `adapters/orca.md` 流程 |
+| DSH 适配 | **未实测** | 当前环境未检测到 DSH 运行时 |
+| WorkBuddy 适配 | **未实测** | 当前环境未检测到 WorkBuddy |
+| Qwen4-35B-A3B 或其他小模型 | **未实测** | 本次按任务要求仅使用 DeepSeek 原厂 Flash 开发，不调用模型 API；单步上下文与预算由 CLI 测试验证，未做真实小模型推理评测 |
+| Linux/macOS 运行时与打包 | **未实测** | 提供 POSIX 启动器、跨平台打包脚本与说明；需在对应系统复跑 `tests/e2e.sh` |
+
+## 测试、示例与验收证据
+
+```sh
+# 单元/集成测试（JUnit 5）：24 个测试
+cd sat-cli && mvn test && cd ..
+
+# 构建交付物（含 Windows 运行时 ZIP，若已生成 dist/win-runtime）
+bash packaging/build-runtime.sh      # 可选：当前平台 jlink 运行时
+bash packaging/build-dist.sh         # 默认执行 mvn package
+
+# 端到端（在 tmp/ 隔离执行，真实启动器/真实进程）
+bash tests/e2e.sh
+bash examples/run-example.sh
+```
+
+本次实际验证结果（可用上述命令复跑）：
+
+- `mvn test`：**24 tests, 0 failures, 0 errors**（`CliContractTest` 4、`ConfigAndPathTest` 4、`DocsCheckTest` 9、`WorkflowTest` 7）。
+- `tests/e2e.sh`：**E2E PASS**，覆盖正例/反例工作区、L2 全流程、缺失/失败/过期/删除/篡改证据、路径越界与 `command` 不执行、中文+空格路径复制恢复、L4 人工待审/批准、`research new` 草稿审计、便携 ZIP 解压离线运行、Windows jlink 运行时与 `sat.cmd`。摘要日志写入 `tmp/e2e-summary.log`，各命令 JSON 产物在 `tmp/e2e 工作 区/results/`。
+- `examples/run-example.sh`：成功（输出见 `tmp/run-example.log`）。
+- 自举工作区 `bin/sat project check --json`：通过（5 条原则、5 个目标、1 篇研究、1 条 ADR；3 条 `BASELINE_PENDING` 提示，无错误）。
+
+## 已知限制
+
+- **未做真实宿主/小模型端到端实测**：Orca 宿主端提示词流程、DSH、WorkBuddy、Qwen4-35B-A3B 等均未实测；仅提供文档、提示词与可机械验证的 CLI 契约。
+- **不自动执行测试命令**：这是安全设计（P3/G5），SAT 只复验证据；执行者必须真实运行测试并保存输出。证据中的 `command` 与 `exitCode` 是执行者提交的元数据，SAT 能验证日志文件哈希/时限/状态，但无法独立证明命令与日志的因果关系——人工验收与代码审查仍需负责。
+- **不提供认证机制**：人工决策依赖显式的 `reviewer`/`note` 声明，适合受信协作环境；SAT 不验证“reviewer 是否是真人”，需要宿主或组织流程约束。
+- **单机单活**：没有数据库/服务端/锁机制；不要并发写同一工作区。多个任务可存在，但只有一个 `activeTaskId`；同一任务一次只能提交当前步骤，活动任务未完成时需 `--no-activate` 或先完成/切换。
+- **Linux/macOS 未实测**：POSIX 启动器与脚本仅用通用 sh 能力，ZIP 可能不保留可执行位，需要 `chmod +x bin/sat` 或 `sh bin/sat`；请在目标系统复跑 `tests/e2e.sh`。
+- **示例日期与长时限**：自举/示例配置用 3650 天窗口和 `2028-12-31` 目标日以保持离线样例可复现；复制到真实项目时应按实际周期调整，过期后重新测量基线并更新证据。
+- **示例 Java 主类**：`examples/demo-workspace/src/main/java/com/example/demo/DemoApp.java` 仅用于演示包名/目录校验，不参与任务运行。
+- **未发布**：没有发布到任何 registry、市场或 GitHub；推送由验收与人工登录后另行安排。
+
+## 许可与致谢
+
+理念参考 [frankchu91/elemental-agent-skills](https://github.com/frankchu91/elemental-agent-skills) 的技能/模板/清单/实例组织方式；本项目为原创中文实现，不复制其代码，也不依赖 Astra。

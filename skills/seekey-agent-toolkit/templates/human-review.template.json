@@ -1,0 +1,14 @@
+{
+  "taskId": "T-0001",
+  "stepId": "S7",
+  "status": "done",
+  "summary": "人工验收记录",
+  "humanDecisions": [
+    {
+      "acceptanceId": "AC-2",
+      "decision": "approve",
+      "reviewer": "{{人工负责人真实标识}}",
+      "note": "{{人工判断依据：检查了什么、为何批准或拒绝}}"
+    }
+  ]
+}

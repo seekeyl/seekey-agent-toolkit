@@ -1,0 +1,6 @@
+$ sh scripts/check.sh tmp/sample-positive.txt
+PASS: tmp/sample-positive.txt
+exit=0
+$ sh scripts/check.sh tmp/sample-negative.txt
+FAIL: placeholder found in tmp/sample-negative.txt
+exit=1

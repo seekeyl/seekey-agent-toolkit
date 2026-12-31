@@ -1,0 +1,996 @@
+# SAT 本地部署与使用指南（面向大模型/智能体）
+
+Seekey Agent Toolkit（SAT）是一个离线可运行的证据驱动开发流程工具包。本文件让智能体只阅读本页，就能在**隔离目录**获取公开源码、构建离线 fat JAR、免 PATH 调用启动器，并在全新示例项目中从 `init` 跑通到 `verify`。
+
+> 固定链接（`main` 分支）
+>
+> - GitHub 页面：<https://github.com/seekeyl/seekey-agent-toolkit/blob/main/docs/AI-DEPLOY.md>
+> - Raw 文本：<https://raw.githubusercontent.com/seekeyl/seekey-agent-toolkit/main/docs/AI-DEPLOY.md>
+> - 仓库首页：<https://github.com/seekeyl/seekey-agent-toolkit>
+>
+> 本文不依赖预先存在的 `dist/`、GitHub Release、已安装的 SAT 或任何开发机路径；所有构建产物都由本文命令从公开源码生成。工具本身不访问网络、不调用模型 API、不执行证据中的 `command` 字段。
+
+## 0. 给智能体的可复制指令
+
+把下面整段作为当前会话的任务指令（按实际环境把 `<SAT_HOME>` 等占位替换为绝对路径）：
+
+```text
+请直接阅读并严格按以下文档执行 SAT 的本地部署与最小示例验证：
+https://raw.githubusercontent.com/seekeyl/seekey-agent-toolkit/main/docs/AI-DEPLOY.md
+
+执行约束：
+1. 先判断当前操作系统；Windows 使用“PowerShell 主路径”，Git Bash/Linux/macOS 使用“POSIX 路径”，不要把 PowerShell 与 sh 命令混用。
+2. 只在独立工具目录获取公开源码并构建；示例和测试只在全新项目目录或工作区 tmp 下的隔离目录运行。不得在本机真实业务项目中部署，不得修改其他项目。
+3. 不修改 PATH、shell profile、注册表、全局 Git/宿主配置或凭据；缺少依赖时按第 3 节给出仅当前会话有效的命令，或停下来请求人工处理。
+4. 不覆盖已存在的目录、文档或 .sat 状态；保留仓库根目录 LICENSE，不删除、不改写。不得在 SAT 源码目录执行 init。
+5. 不要用浏览器、Release 或已有 dist 代替构建；不要伪造命令输出或证据文件。
+6. 每次命令后检查退出码：0 继续；1 读取 JSON errors[].code 并修复；2 修正用法/配置；3 表示状态前置条件或等待人工，停止并报告；4 检查环境/文件权限。
+7. 不推送、不创建 Release、不输出任何 token/密钥/密码；克隆若要求凭据则停止报告，不要绕过认证。
+8. 完成后回报：操作系统与工具版本、SAT 目录、构建命令及退出码、最小示例 project check/verify 的结果、未实测项与任何提示。
+```
+
+## 1. 实测范围、隔离目录与安全边界
+
+本文针对当前公开 `main` 的仓库结构、启动器、打包脚本与 CLI 核实；当前构建版本为 `1.0.0`（见 `sat-cli/pom.xml` 与启动器）。
+
+使用四个独立概念，禁止混用：
+
+| 名称 | 含义 | 建议取值（不是开发机固定路径） |
+| --- | --- | --- |
+| `SAT_HOME` | SAT 工具目录：放公开源码与构建产物，只读工具与技能，不运行 `init` | PowerShell：`$env:USERPROFILE\seekey-tools\seekey-agent-toolkit`；POSIX：`$HOME/.local/share/seekey-tools/seekey-agent-toolkit` |
+| `SAT` | 启动器路径，推荐用变量保存，不安装到 PATH | `$SAT_HOME\bin\sat.cmd`（Windows）或 `$SAT_HOME/bin/sat`（POSIX） |
+| `BIZ_PROJECT` | 真实业务项目目录；所有 CLI 调用显式带 `-C "$BIZ_PROJECT"` | 由用户提供，必须与 `SAT_HOME` 不同 |
+| `DEMO` | 最小示例项目，只能是全新目录；测试/CI 放在工作区 `tmp/` 下 | 示例默认 `$InstallRoot\sat-demo-project`；测试时改为 `tmp\ai-deploy-...` |
+
+硬约束：
+
+- **不改全局设置**：不设用户/系统环境变量、不改 `PATH`、不写用户 profile、不改全局 Git 或宿主配置；需要临时变量时只用当前进程的 `$env:...` 或 `export`。
+- **不覆盖项目**：`sat init` 幂等，不覆盖已有文件；仍然只在经确认的 `BIZ_PROJECT` 或全新 `DEMO` 上运行。不要为了升级删除业务项目的 `.sat/` 或 `docs/`。
+- **保留 LICENSE**：克隆、下载归档或复制工具目录时必须保留仓库根目录 `LICENSE`（Apache-2.0）及其提交历史；不要删除或修改它。
+- **不泄露凭据**：SAT 运行不需要令牌；调用 GitHub 只用公开 HTTPS。若 Git 输出凭据提示/令牌片段，停止并脱敏报告，不要写入文档、`.sat/`、日志或聊天。
+- **证据真实**：SAT 只静态校验证据（存在、非空、哈希、时限、退出码元数据），不会执行 `command`；执行者必须真实运行命令并保存输出，不能伪造。
+
+## 2. 前置环境与缺依赖处理
+
+### 2.1 平台与依赖
+
+| 项目 | 要求 | 用途 | 本次实测状态 |
+| --- | --- | --- | --- |
+| Windows PowerShell | Windows 10/11 + PowerShell 5.1 或更高（主路径） | 构建、示例 | 已实测 Windows 11 + Windows PowerShell 5.1 |
+| Git Bash / POSIX shell | `sh`、常用 Unix 工具（POSIX 路径） | 构建、示例 | 在 Windows Git Bash 实测；原生 Linux/macOS 未实测 |
+| JDK | 21 或更高，包含 `java`、`javac`、`jar`（构建用） | 编译/运行；`pom.xml` 使用 `--release 21` | 已实测 OpenJDK 26.0.1 构建、运行 |
+| Maven | 3.9 或更高，`mvn` / `mvn.cmd` | 在 `sat-cli/` 执行测试与打包 | 已实测 Maven 3.9.16 |
+| Git | 可选，建议安装 | 获取源码、升级、回滚 | 已实测 Git 2.56.1 |
+| `jlink` | 可选，仅完整 JDK（非 JRE，含 `jmods`） | 生成当前平台最小运行时 ZIP | 可选步骤，本次最小示例未启用 |
+| 网络 | 获取源码与 Maven 首次解析依赖时需要 | 构建阶段 | 运行 SAT 本身不需要网络 |
+
+无需 Python、Node、数据库、服务端或模型 API。Windows 主路径不需要 Git Bash；POSIX 路径在 Windows 上通过 Git Bash 运行，原生 Linux/macOS 需按第 12 节复核。
+
+### 2.2 先做环境检查
+
+**Windows PowerShell：**
+
+```powershell
+$ErrorActionPreference = 'Stop'
+Write-Host ("PowerShell {0}" -f $PSVersionTable.PSVersion)
+$java = Get-Command java.exe -ErrorAction SilentlyContinue
+$javac = Get-Command javac.exe -ErrorAction SilentlyContinue
+$jar = Get-Command jar.exe -ErrorAction SilentlyContinue
+$mvn = Get-Command mvn.cmd -ErrorAction SilentlyContinue
+$git = Get-Command git.exe -ErrorAction SilentlyContinue
+if (-not $java) { throw '缺少 java.exe：请安装 JDK 21+ 并设置 JAVA_HOME（见 2.3）' }
+if (-not $javac) { throw '缺少 javac.exe：需要完整 JDK 21+，不是 JRE（见 2.3）' }
+if (-not $jar) { throw '缺少 jar.exe：需要完整 JDK 的 bin 目录（见 2.3）' }
+& $java.Source -version
+& $jar.Source --version
+if (-not $mvn) { throw '缺少 mvn.cmd：请安装 Maven 3.9+ 并设置 SAT_MVN（见 2.3）' }
+& $mvn.Source -v
+if (-not $git) { Write-Warning '未检测到 git.exe；可改用第 4.1 节的公开归档下载方式，或先安装 Git' }
+```
+
+**POSIX（Git Bash / Linux / macOS）：**
+
+```sh
+set -eu
+command -v java >/dev/null 2>&1 || { echo '缺少 java：需要 JDK 21+'; exit 1; }
+command -v javac >/dev/null 2>&1 || { echo '缺少 javac：需要完整 JDK 21+'; exit 1; }
+command -v jar >/dev/null 2>&1 || { echo '缺少 jar：需要完整 JDK'; exit 1; }
+command -v mvn >/dev/null 2>&1 || command -v mvn.cmd >/dev/null 2>&1 || { echo '缺少 Maven：需要 Maven 3.9+ 或设置 SAT_MVN'; exit 1; }
+java -version
+mvn -v 2>/dev/null || mvn.cmd -v
+command -v git >/dev/null 2>&1 && git --version || echo '未检测到 git：可改用归档下载方式'
+```
+
+### 2.3 缺少依赖时的处理（只影响当前会话，不改全局）
+
+- **没有 JDK 21+**：安装或解压一个 JDK 21+（如 Eclipse Temurin、Microsoft Build of OpenJDK）到工具目录；然后在**当前 PowerShell 会话**设置变量并加入本会话 PATH（这不是全局配置）：
+
+  ```powershell
+  $JdkHome = 'C:\tools\jdk-21'   # 替换为你解压 JDK 的真实目录
+  if (-not (Test-Path -LiteralPath (Join-Path $JdkHome 'bin\java.exe'))) { throw "JAVA_HOME 目录无效：$JdkHome" }
+  $env:JAVA_HOME = $JdkHome
+  $env:Path = "$JdkHome\bin;$env:Path"
+  java -version
+  javac -version
+  ```
+
+  POSIX 同理，仅当前 shell 生效：
+
+  ```sh
+  export JAVA_HOME="$HOME/.local/share/seekey-tools/jdk-21"   # 替换为实际解压目录
+  export PATH="$JAVA_HOME/bin:$PATH"
+  java -version
+  ```
+
+- **没有 Maven**：下载 Apache Maven 3.9+ 二进制包并解压到工具目录；不需要写入 PATH，`packaging/build-dist.ps1` 支持 `SAT_MVN` 指向 `mvn.cmd`，`packaging/build-dist.sh` 支持 `SAT_MVN` 指向 `mvn`：
+
+  ```powershell
+  $env:SAT_MVN = 'C:\tools\apache-maven-3.9.x\bin\mvn.cmd'   # 替换为实际目录
+  if (-not (Test-Path -LiteralPath $env:SAT_MVN)) { throw "SAT_MVN 不存在：$($env:SAT_MVN)" }
+  & $env:SAT_MVN -v
+  ```
+
+  ```sh
+  export SAT_MVN="$HOME/.local/share/seekey-tools/apache-maven-3.9.x/bin/mvn"
+  "$SAT_MVN" -v
+  ```
+
+- **没有 Git**：按第 4.1 节 PowerShell 或第 5.1 节 POSIX 的公开归档下载方式获取源码；归档不含 `.git`，无法用 git 回滚，但可正常构建与使用。需要升级/回滚时按第 11 节保留旧目录。
+- **Maven 下载依赖失败**：首次 `mvn package` 需要解析 Picocli、Jackson、CommonMark、JUnit 与 Maven 插件；检查网络/代理或由管理员准备本地 Maven 仓库（常见为 `~/.m2/repository`）。不要在错误信息或日志中保留代理密码/令牌；不要为了跳过失败而删除测试或伪造结果。
+- **缺少 `jar` 工具**：`build-dist` 脚本需要 JDK 的 `jar` 生成 ZIP；保证 `JAVA_HOME` 或 PATH 中的 `jar` 来自完整 JDK（不是只有 `java` 的 JRE）。
+- **缺少 `jlink`**：跳过 jlink 步骤即可；只要有 Java 21+，fat JAR 与启动器仍可用。jlink 只能生成**当前操作系统与架构**的运行时，不能交叉生成其他平台运行时。
+
+## 3. Windows PowerShell 主路径（从公开源码构建）
+
+> 以下所有命令都在 PowerShell 中执行；路径变量用引号/`-LiteralPath` 处理中文与空格。`$InstallRoot` 默认在用户目录下创建工具目录；**若只是验收/测试，请把它改为工作区 `tmp` 下的全新目录**，不要在本机真实部署。
+
+### 3.1 设置变量并获取公开源码
+
+```powershell
+$ErrorActionPreference = 'Stop'
+
+# 正式使用时保留默认值；测试/验收可在当前进程设置 $env:SAT_INSTALL_ROOT 指向工作区 tmp 下的全新目录
+$InstallRoot = if ($env:SAT_INSTALL_ROOT) { $env:SAT_INSTALL_ROOT } else { Join-Path $env:USERPROFILE 'seekey-tools' }
+$SatHome = Join-Path $InstallRoot 'seekey-agent-toolkit'
+New-Item -ItemType Directory -Force -Path $InstallRoot | Out-Null
+
+if (Test-Path -LiteralPath $SatHome) {
+    throw "目标目录已存在：$SatHome。不要覆盖；升级或回滚见第 11 节，请换新目录。"
+}
+
+$git = Get-Command git.exe -ErrorAction SilentlyContinue
+if ($git) {
+    # Windows 若全局 core.autocrlf=true，普通 clone 会把测试/脚本检出为 CRLF，导致换行相关测试失败；
+    # 这里只用命令级 -c 并在 SAT_HOME 仓库内设置本地 core.autocrlf=false，不修改全局 Git 配置。
+    & $git.Source -c core.autocrlf=false clone https://github.com/seekeyl/seekey-agent-toolkit.git $SatHome
+    if ($LASTEXITCODE -ne 0) { throw "git clone 失败，退出码 $LASTEXITCODE（不要绕过认证）" }
+    & $git.Source -C $SatHome config core.autocrlf false
+    if ($LASTEXITCODE -ne 0) { throw "设置 SAT_HOME 仓库本地 core.autocrlf 失败" }
+} else {
+    Write-Host '[sat] 未找到 git，使用公开归档下载 ...'
+    $archiveZip = Join-Path $env:TEMP 'seekey-agent-toolkit-main.zip'
+    $archiveTmp = Join-Path $env:TEMP ("sat-archive-" + [Guid]::NewGuid().ToString('N'))
+    Invoke-WebRequest -Uri 'https://github.com/seekeyl/seekey-agent-toolkit/archive/refs/heads/main.zip' -OutFile $archiveZip
+    New-Item -ItemType Directory -Force -Path $archiveTmp | Out-Null
+    Expand-Archive -LiteralPath $archiveZip -DestinationPath $archiveTmp
+    Move-Item -LiteralPath (Join-Path $archiveTmp 'seekey-agent-toolkit-main') -Destination $SatHome
+    Remove-Item -LiteralPath $archiveTmp -Recurse -Force
+    Remove-Item -LiteralPath $archiveZip -Force
+}
+
+if (-not (Test-Path -LiteralPath (Join-Path $SatHome 'LICENSE'))) { throw '源码缺少 LICENSE，停止' }
+if (-not (Test-Path -LiteralPath (Join-Path $SatHome 'sat-cli\pom.xml'))) { throw '源码结构不符：缺少 sat-cli\pom.xml' }
+Write-Host "SAT 源码已就绪：$SatHome"
+```
+
+### 3.2 构建 fat JAR 与便携 ZIP（正确子目录由脚本处理）
+
+**不要**在仓库根目录直接运行 `mvn package`：根目录没有 `pom.xml`，`pom.xml` 在 `sat-cli/`，`packaging/build-dist.ps1` 会自动在 `sat-cli/` 执行 Maven 测试和打包。脚本只写 `$SatHome\dist\`、`$SatHome\tmp\dist-stage\`，不会写入业务项目或全局配置。
+
+```powershell
+# 若已在当前会话设置 SAT_MVN 则复用；否则使用 PATH 中的 mvn.cmd
+if (-not $env:SAT_MVN) {
+    $mvnCmd = Get-Command mvn.cmd -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $mvnCmd) { throw '未找到 mvn.cmd：按第 2.3 节设置 $env:SAT_MVN 后重试' }
+    $env:SAT_MVN = $mvnCmd.Source
+}
+if (-not (Test-Path -LiteralPath $env:SAT_MVN)) { throw "SAT_MVN 无效：$($env:SAT_MVN)" }
+& $env:SAT_MVN -v
+
+$BuildScript = Join-Path $SatHome 'packaging\build-dist.ps1'
+powershell -NoProfile -ExecutionPolicy Bypass -File $BuildScript
+if ($LASTEXITCODE -ne 0) { throw "SAT 构建失败，退出码 $LASTEXITCODE" }
+
+$Jar = Join-Path $SatHome 'dist\seekey-agent-toolkit-1.0.0.jar'
+$Zip = Join-Path $SatHome 'dist\seekey-agent-toolkit-1.0.0.zip'
+if (-not (Test-Path -LiteralPath $Jar)) { throw "未生成 fat JAR：$Jar" }
+if (-not (Test-Path -LiteralPath $Zip)) { throw "未生成便携 ZIP：$Zip" }
+Get-Item -LiteralPath $Jar, $Zip | Select-Object FullName, Length
+Get-FileHash -Algorithm SHA256 -LiteralPath $Jar, $Zip | Select-Object Path, Hash
+```
+
+预期：命令最终退出码为 `0`；脚本输出包含 `[sat] running Maven tests and package ...`、`[sat] portable ZIP: ...`、`[sat] outputs: ...`。`mvn package` 会运行自动化测试（当前 24 个 JUnit 测试）并生成两个文件：
+
+- `dist\seekey-agent-toolkit-1.0.0.jar`：离线可运行 fat JAR；
+- `dist\seekey-agent-toolkit-1.0.0.zip`：便携 ZIP（包含 `bin/`、`lib/`、`skills/`、`adapters/`、`examples/`、`docs/`、`.sat/`、`README.md` 等）。
+
+> `packaging/build-dist.ps1` 不生成 `dist\SHA256SUMS`（只有 POSIX 的 `build-dist.sh` 在系统有 `sha256sum` 时生成）；PowerShell 下请用上面的 `Get-FileHash` 记录校验值。
+
+**手动 Maven 构建的正确子目录（仅在没有 PowerShell 打包脚本或需要单独测试时使用）：**
+
+```powershell
+$Mvn = if ($env:SAT_MVN) { $env:SAT_MVN } else { 'mvn.cmd' }
+Push-Location (Join-Path $SatHome 'sat-cli')
+try {
+    & $Mvn -q package
+    if ($LASTEXITCODE -ne 0) { throw "Maven 失败，退出码 $LASTEXITCODE" }
+} finally {
+    Pop-Location
+}
+# 此方式生成 sat-cli\target\seekey-agent-toolkit-1.0.0.jar；启动器也会查找它，
+# 但不会生成 dist\ 下的便携 ZIP；完整交付仍建议使用 packaging\build-dist.ps1。
+```
+
+**可选的 Windows 最小运行时（需要完整 JDK 的 `jlink.exe`）：**
+
+```powershell
+$RuntimeScript = Join-Path $SatHome 'packaging\build-runtime.ps1'
+powershell -NoProfile -ExecutionPolicy Bypass -File $RuntimeScript
+if ($LASTEXITCODE -ne 0) { throw "jlink 运行时构建失败，退出码 $LASTEXITCODE" }
+# 若打包需要包含 runtime\ 的 seekey-agent-toolkit-1.0.0-windows-x64.zip，再运行一次 build-dist.ps1
+```
+
+这会生成 `$SatHome\dist\win-runtime`（模块 `java.base,java.logging,java.xml`），随后重跑 `build-dist.ps1` 会额外生成 `dist\seekey-agent-toolkit-1.0.0-windows-x64.zip`。没有 `jlink` 时跳过本段，不影响 fat JAR 路径。
+
+### 3.3 启动器：免 PATH 调用（不安装到 PATH）
+
+```powershell
+$Sat = Join-Path $SatHome 'bin\sat.cmd'
+if (-not (Test-Path -LiteralPath $Sat)) { throw "启动器不存在：$Sat" }
+& $Sat --version
+& $Sat --help | Select-Object -First 12
+```
+
+- 当前仓库/便携目录中的启动器会优先使用包内 `runtime\bin\java.exe`（或 `dist\win-runtime\bin\java.exe`），其次 `SAT_JAVA_HOME`、`JAVA_HOME`、PATH 的 `java.exe`；不会修改环境变量。查找顺序见 `bin\sat.cmd`。
+- 直接运行 fat JAR 的等效写法（不依赖启动器）：
+
+  ```powershell
+  & java -jar (Join-Path $SatHome 'dist\seekey-agent-toolkit-1.0.0.jar') --version
+  ```
+
+- 如果确实希望当前 PowerShell 会话简写为 `sat`，只定义会话级函数（关闭窗口即失效，不写入 profile）：
+
+  ```powershell
+  function sat { & (Join-Path $SatHome 'bin\sat.cmd') @args }
+  # 之后可直接：sat -C $BizProject project check --json
+  ```
+
+- 在 `cmd.exe` 中调用（不要把目录写入系统 PATH）：
+
+  ```bat
+  set "SAT_HOME=C:\path\to\seekey-tools\seekey-agent-toolkit"
+  "%SAT_HOME%\bin\sat.cmd" --version
+  "%SAT_HOME%\bin\sat.cmd" -C "C:\path\to\my-project" project check --json
+  ```
+
+## 4. POSIX 路径（Git Bash / Linux / macOS）
+
+> 本次已在 Windows Git Bash 实测 POSIX 路径；原生 Linux/macOS 尚未在本次验收中实测，命令只使用 POSIX `sh`、Git、`chmod` 等通用工具。
+
+### 4.1 获取公开源码、构建与调用
+
+```sh
+set -eu
+
+# 正式使用保留默认值；测试/验收可在当前 shell 设置 SAT_INSTALL_ROOT 指向工作区 tmp 下的全新目录
+TOOLS_DIR="${SAT_INSTALL_ROOT:-${XDG_DATA_HOME:-$HOME/.local/share}/seekey-tools}"
+SAT_HOME="$TOOLS_DIR/seekey-agent-toolkit"
+mkdir -p "$TOOLS_DIR"
+
+if [ -e "$SAT_HOME" ]; then
+  echo "目标目录已存在：$SAT_HOME；不要覆盖，升级/回滚见第 11 节" >&2
+  exit 1
+fi
+
+if command -v git >/dev/null 2>&1; then
+  # 先进入工具根目录并用相对目标名 clone，避免 Git Bash 把 POSIX 绝对路径传给原生 git 时发生路径错位；
+  # 命令级关闭 autocrlf，并在 SAT_HOME 仓库内设置本地配置（不修改全局 Git 配置）
+  cd "$TOOLS_DIR"
+  git -c core.autocrlf=false clone https://github.com/seekeyl/seekey-agent-toolkit.git seekey-agent-toolkit
+  cd "$SAT_HOME"
+  git config core.autocrlf false
+else
+  echo '[sat] 未找到 git，使用公开归档下载 ...'
+  ARCHIVE="$TOOLS_DIR/seekey-agent-toolkit-main.zip"
+  curl -fL -o "$ARCHIVE" https://github.com/seekeyl/seekey-agent-toolkit/archive/refs/heads/main.zip
+  unzip -q "$ARCHIVE" -d "$TOOLS_DIR"
+  mv "$TOOLS_DIR/seekey-agent-toolkit-main" "$SAT_HOME"
+  rm -f "$ARCHIVE"
+fi
+
+[ -f "$SAT_HOME/LICENSE" ] || { echo '源码缺少 LICENSE，停止' >&2; exit 1; }
+[ -f "$SAT_HOME/sat-cli/pom.xml" ] || { echo '源码结构不符：缺少 sat-cli/pom.xml' >&2; exit 1; }
+
+chmod +x "$SAT_HOME/bin/sat" "$SAT_HOME/packaging/build-dist.sh" "$SAT_HOME/packaging/build-runtime.sh" 2>/dev/null || true
+cd "$SAT_HOME"
+SAT_MVN="${SAT_MVN:-mvn}" bash packaging/build-dist.sh
+if [ ! -f "$SAT_HOME/dist/seekey-agent-toolkit-1.0.0.jar" ]; then
+  echo '未生成 dist/seekey-agent-toolkit-1.0.0.jar' >&2
+  exit 1
+fi
+
+SAT="$SAT_HOME/bin/sat"
+# 在 Git Bash 下用 cygpath -m 将工作区路径转为 Windows 正斜杠形式，避免原生 Java 把 /d/... 误认成当前盘下的路径
+satc() {
+  ws="$1"; shift
+  if command -v cygpath >/dev/null 2>&1; then ws="$(cygpath -m "$ws")"; fi
+  "$SAT" -C "$ws" "$@"
+}
+"$SAT" --version
+"$SAT" --help | sed -n '1,12p'
+```
+
+预期：`packaging/build-dist.sh` 退出码为 0，输出 `[sat] 已生成便携 ZIP：...` 等；首次 Maven 构建会运行测试并下载/解析依赖。没有 `mvn` 时按第 2.3 节设置 `SAT_MVN`（如 `SAT_MVN=/path/to/mvn bash packaging/build-dist.sh`）。**Windows 下如果跳过本文 clone 命令、直接用系统 Git 默认设置克隆，可能出现 CRLF 导致 Maven 测试换行断言失败**；本文的 clone 命令通过命令级 `core.autocrlf=false` 与 SAT_HOME 仓库本地配置避免该问题（只影响 `SAT_HOME/.git/config`，不改全局 Git 配置）。直接运行 fat JAR 的等效写法：
+
+```sh
+java -jar "$SAT_HOME/dist/seekey-agent-toolkit-1.0.0.jar" --version
+```
+
+POSIX 下 `bin/sat` 会按以下顺序找 Java：包内/源码 `runtime/bin/java`、`runtime/bin/java.exe`、`runtime/win-x64/bin/java.exe`、`dist/win-runtime/bin/java.exe`，其次 `SAT_JAVA_HOME`、`JAVA_HOME`、PATH 的 `java`。ZIP 解压后如果 `bin/sat` 没有执行位，使用 `chmod +x bin/sat` 或 `sh bin/sat`。
+
+上面定义的 `satc` 是后续 POSIX 示例使用的调用函数：在 Git Bash 中它用 `cygpath -m` 把 `-C` 的工作区路径转成 `C:/...` 或 `D:/...` 形式，避免 Windows 原生 Java 把 `/d/...` 误读为当前盘根路径；在原生 Linux/macOS 上没有 `cygpath`，会直接透传 POSIX 路径。如果不用 `satc` 而手动执行 `bin/sat -C <路径>`，在 Git Bash 下请使用 `cygpath -m` 转换后的路径或相对路径。
+
+**POSIX 可选运行时说明**：`packaging/build-runtime.sh` 会为当前系统生成最小运行时（Windows Git Bash 下是 `dist/win-runtime`，Linux/macOS 是对应的 `dist/runtime-<os>-<arch>`）；`build-dist.sh` 只会自动把 `dist/win-runtime` 打入 `windows-x64` ZIP。Linux/macOS 便携包默认仍依赖目标机 Java 21+，需要在目标系统另行复核运行时打包（本次未实测原生 Linux/macOS）。
+
+## 5. 业务项目隔离与 `sat init`
+
+### 5.1 选择并检查业务项目
+
+`SAT_HOME` 只存放工具源码与构建产物；`BIZ_PROJECT` 是独立业务项目。调用 SAT 时始终显式传 `-C`，即使当前目录不是业务项目。
+
+```powershell
+# 示例：用户计划修改的业务项目；不要用 SAT_HOME，也不要用本仓库示例目录代替真实项目
+$BizProject = 'C:\work\your-project'
+if (-not (Test-Path -LiteralPath $BizProject -PathType Container)) { throw "业务项目不存在：$BizProject" }
+if ((Resolve-Path -LiteralPath $BizProject).Path -eq (Resolve-Path -LiteralPath $SatHome).Path) {
+    throw '不能把 SAT 源码/工具目录当作业务项目执行 init'
+}
+Get-ChildItem -LiteralPath $BizProject -Force | Select-Object Name, Mode
+```
+
+```sh
+BIZ_PROJECT="/path/to/your-project"
+[ -d "$BIZ_PROJECT" ] || { echo "业务项目不存在：$BIZ_PROJECT" >&2; exit 1; }
+[ "$(cd "$BIZ_PROJECT" && pwd)" != "$(cd "$SAT_HOME" && pwd)" ] || { echo '不能把 SAT 工具目录当作业务项目执行 init' >&2; exit 1; }
+```
+
+如果业务项目已有 `.sat/config.yaml`、`docs/PRINCIPLES.md`、`docs/GOALS.md`、`docs/ARCHITECTURE.md` 等文件，**先阅读并确认**；不要手工覆盖。`sat init` 本身不覆盖，但初始化前的人工检查能避免误初始化不该改的目录。
+
+### 5.2 幂等初始化
+
+```powershell
+& $Sat -C $BizProject init --name "我的项目" --java-package "com.example.demo" --json
+if ($LASTEXITCODE -ne 0) { throw "init 失败，退出码 $LASTEXITCODE" }
+```
+
+```sh
+# satc 由第 4.1 节定义（Git Bash 下自动转换 -C 路径）；单独的 shell 需先定义它
+satc "$BIZ_PROJECT" init --name "我的项目" --java-package "com.example.demo" --json
+```
+
+`init` 只在目标目录新建缺失内容，**不覆盖已有文件**。首次初始化会创建 7 个文件与 7 个目录：
+
+- 文件：`.sat/config.yaml`、`.sat/index.json`、`docs/PRINCIPLES.md`、`docs/GOALS.md`、`docs/ARCHITECTURE.md`、`docs/research/README.md`、`docs/decisions/README.md`；
+- 目录：`.sat/`、`.sat/tasks/`、`.sat/evidence/`、`tmp/`、`docs/`、`docs/research/`、`docs/decisions/`。
+
+预期摘要：`初始化完成：新建 7 个文件、7 个目录；已有内容未被覆盖。`；再次运行会保持原样并提示幂等。若目标已经有 `.sat/config.yaml`，新的 `--name`/`--java-package`/`--temp-dir` 不会写入旧配置，并会给出 `INIT_OPTIONS_IGNORED` 提示；要修改配置请人工确认后直接编辑 `.sat/config.yaml` 并重新运行 `project check`。
+
+刚初始化的模板包含待填占位标记；**填写 `docs/PRINCIPLES.md`、`docs/GOALS.md`、`docs/ARCHITECTURE.md` 之前，`sat -C $BizProject project check --json` 退出码会是 1**（例如 `PLACEHOLDER`、`BASELINE_NOT_QUANTIFIED`），这是预期门禁，不是工具故障。按核心 Skill 完成文档后再检查。默认配置中基线超过 90 天会报错、证据超过 14 天会过期；未知基线写“待测”（日期也写“待测”），不要编造。
+
+## 6. 三个核心 Skill 与统一入口接入
+
+### 6.1 Skill 清单与独立命令
+
+四个技能都是普通目录，每个包含 `SKILL.md`（YAML frontmatter：`name`/`description`）、模板、清单与实例；不需要任何宿主 SDK。
+
+| Skill | 目录（相对 `SAT_HOME`） | 维护对象 | 可独立运行的检查命令 |
+| --- | --- | --- | --- |
+| `design-principles` | `skills/design-principles/SKILL.md` | `docs/PRINCIPLES.md`（`P1` 等原则、取舍依据、代价、边界） | `<SAT> -C <项目> principles check --json` |
+| `project-goals` | `skills/project-goals/SKILL.md` | `docs/GOALS.md`（`G1` 等指标、基线/日期、目标值、护栏） | `<SAT> -C <项目> goals check --json` |
+| `empirical-research` | `skills/empirical-research/SKILL.md` | `docs/research/R-*.md`（假设、可证伪实验、证据、结论四选一） | `<SAT> -C <项目> research new/audit --json` |
+| `seekey-agent-toolkit`（统一入口） | `skills/seekey-agent-toolkit/SKILL.md` | 按需路由 `init`/`analyze`/`research`/`develop`/`review`/`learn` 六流程，协调以上三个核心技能 | 不新增命令；通过 `next/context/step submit/verify` 工作 |
+
+在线位置（`main` 分支；raw 把 `blob/` 换为 `raw.githubusercontent.com/seekeyl/seekey-agent-toolkit/main/`）：
+
+- <https://github.com/seekeyl/seekey-agent-toolkit/blob/main/skills/design-principles/SKILL.md>
+- <https://github.com/seekeyl/seekey-agent-toolkit/blob/main/skills/project-goals/SKILL.md>
+- <https://github.com/seekeyl/seekey-agent-toolkit/blob/main/skills/empirical-research/SKILL.md>
+- <https://github.com/seekeyl/seekey-agent-toolkit/blob/main/skills/seekey-agent-toolkit/SKILL.md>
+
+使用顺序：需要完整开发流程时先读统一入口 `skills/seekey-agent-toolkit/SKILL.md`，只按当前触发信号读取一个 `references/<flow>.md`；只维护原则/目标/研究时可直接加载对应核心 Skill。不要一次加载全部流程。
+
+### 6.2 Orca / Astra 接入（会话级，不改全局配置）
+
+Orca/Astra 的 UI/技能自动发现入口随版本而异，本文**不假设**其私有 API，也不在本次验收中做宿主端实测。可靠做法是把 SAT 作为独立工具目录，通过当前会话/项目工作区的提示词或项目级技能路径让智能体读取：
+
+1. 在 Orca/Astra 中打开业务项目会话（不要把 SAT 源码目录当作业务项目）。
+2. 若宿主支持项目/会话级技能目录，只把 `<SAT_HOME>\skills`（或 `<SAT_HOME>/skills`）作为会话级来源；不要改用户全局技能目录或全局设置。
+3. 若不支持自动发现，直接在当前会话首条消息粘贴下面的显式路径提示（把尖括号占位替换成真实绝对路径）：
+
+```text
+你正在使用 Seekey Agent Toolkit（SAT），工具目录为 <SAT_HOME>（只读工具和技能，不在此运行 init），业务项目为 <BIZ_PROJECT>（只读写该目录及其 .sat/、tmp/）。
+先读取 <SAT_HOME>/skills/seekey-agent-toolkit/SKILL.md，只按需加载 references/ 中当前流程的一个文件，以及需要的核心技能（<SAT_HOME>/skills/design-principles/SKILL.md、<SAT_HOME>/skills/project-goals/SKILL.md、<SAT_HOME>/skills/empirical-research/SKILL.md）。
+Windows PowerShell 启动器为 <SAT_HOME>\bin\sat.cmd，POSIX 为 <SAT_HOME>/bin/sat；所有命令都带 -C "<BIZ_PROJECT>"，不修改 PATH 或全局配置。
+每一步只处理 sat next 返回的一个步骤：先 sat resume --json（已有任务）/ sat next --json / sat context --json，真实执行并保存证据到工作区 tmp/ 或 .sat/，写 tmp/result.json 后运行 sat step submit --file tmp/result.json --json；失败按退出码与 errors[].code 停止并报告。人工验收项必须由人工批准，不得代签；最后运行 sat verify --json。
+```
+
+多智能体时，协调者、执行者、人工负责人分别参考 `<SAT_HOME>/adapters/orca.md` 与 `adapters/prompts/`（`coordinator.md`、`worker.md`、`single-agent.md`、`human-reviewer.md`）；交接只传 `resume/next/context/verify` 的 JSON 结果，不依赖聊天历史。上述 Orca 提示词流程本次未在 Orca 宿主端单独实测；CLI 与文件读取已验证。
+
+### 6.3 OMP 接入
+
+- 如果当前 OMP 会话已经加载了 SAT 的 skills，可直接引用 `skill://seekey-agent-toolkit`、`skill://design-principles`、`skill://project-goals`、`skill://empirical-research`（按需读取对应目录下文件时使用 `skill://<name>/<path>`）。
+- **不要假设技能已经加载**：未通过项目级配置或会话加载时 `skill://` 可能不可用；此时必须用显式绝对路径读取 `SKILL.md`（见 6.4）。不要修改 OMP 的用户级全局配置来注册这些技能；使用项目级配置或会话提示显式引用 `<SAT_HOME>/skills`。
+- 一个可直接使用的 OMP 提示开头：
+
+```text
+请读取 <SAT_HOME>/skills/seekey-agent-toolkit/SKILL.md（若当前环境已加载，可用 skill://seekey-agent-toolkit；否则按此绝对路径读取），再按需读取 references/<flow>.md 和三个核心 SKILL.md。
+业务项目：<BIZ_PROJECT>；启动器：<SAT_HOME>\bin\sat.cmd（PowerShell）或 <SAT_HOME>/bin/sat（POSIX）。所有 SAT 命令显式使用 -C，不修改全局配置，按退出码 0/1/2/3/4 决策；人工项不得代签。
+```
+
+### 6.4 通用显式路径方式（任何模型/宿主都可用）
+
+不需要宿主支持技能发现：把 `SKILL.md` 的绝对路径交给模型读取即可。
+
+```powershell
+$SkillRoot = Join-Path $SatHome 'skills'
+Get-ChildItem -LiteralPath $SkillRoot -Directory | Select-Object Name
+# 例如让模型读取（而不是复制到全局）：$SkillRoot\design-principles\SKILL.md
+```
+
+```sh
+SKILL_ROOT="$SAT_HOME/skills"
+ls -1 "$SKILL_ROOT"
+# 读取统一入口：sed -n '1,80p' "$SKILL_ROOT/seekey-agent-toolkit/SKILL.md"
+```
+
+独立使用三个核心技能的最小方式（不创建任务也能检查）：
+
+```powershell
+& $Sat -C $BizProject principles check --json
+& $Sat -C $BizProject goals check --json
+& $Sat -C $BizProject research audit --json
+```
+
+若某宿主强制要求把技能复制进项目目录，只在用户同意后复制四个技能目录到业务项目的**项目级**目录并保留原 LICENSE 与来源说明；不要覆盖项目已有文件，不要改动全局目录，也不要提交凭据。更推荐让宿主直接从 `SAT_HOME/skills` 显式路径读取。
+
+## 7. 最小示例（Windows PowerShell 主路径）：从 init 到 verify
+
+下面是一份完全可执行的示例：在隔离的全新示例项目中初始化，写入最小有效文档，创建 L2 任务，提交三步证据并验收。**不要对真实业务项目执行会覆盖文档的本段；只在全新 `DEMO` 目录或工作区 `tmp\ai-deploy-...` 测试目录中执行。**
+
+前提：已按第 3 节完成构建，当前 PowerShell 中已有 `$SatHome` 与 `$Sat` 变量；若在新窗口执行，先重新定义：
+
+```powershell
+# 复用的工具根目录：优先当前会话变量，其次 SAT_INSTALL_ROOT，最后默认用户目录
+if (-not $InstallRoot) {
+    $InstallRoot = if ($env:SAT_INSTALL_ROOT) { $env:SAT_INSTALL_ROOT } else { Join-Path $env:USERPROFILE 'seekey-tools' }
+}
+$SatHome = Join-Path $InstallRoot 'seekey-agent-toolkit'
+$Sat = Join-Path $SatHome 'bin\sat.cmd'
+if (-not (Test-Path -LiteralPath $Sat)) { throw "未找到启动器：$Sat" }
+
+# 正式示例路径：$InstallRoot\sat-demo-project；验收/测试时把 $InstallRoot 或 SAT_INSTALL_ROOT 指向工作区 tmp 下的全新目录
+$Demo = Join-Path $InstallRoot 'sat-demo-project'
+if (Test-Path -LiteralPath $Demo) { throw "示例目录已存在：$Demo；请换全新目录，不要覆盖" }
+New-Item -ItemType Directory -Force -Path $Demo | Out-Null
+```
+
+### 7.1 `init` 并填写最小有效文档
+
+```powershell
+& $Sat -C $Demo init --name "SAT 最小示例" --java-package "com.example.demo" --json
+if ($LASTEXITCODE -ne 0) { throw "init 失败，退出码 $LASTEXITCODE" }
+
+$Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+function Write-Utf8NoBom([string]$Path, [string]$Text) {
+    [System.IO.File]::WriteAllText($Path, $Text, $Utf8NoBom)
+}
+
+Write-Utf8NoBom (Join-Path $Demo 'docs\PRINCIPLES.md') @'
+# 设计原则
+
+## P1 证据先于完成
+
+- 原则: 没有可复验证据，不得把步骤或任务标记为完成。
+- 取舍依据: 防止把小模型表面完成误判为真实完成（服务 G1）。
+- 代价: 需要保存真实输出并等待验收，交付速度变慢。
+- 适用边界: 适用于会改变代码、文档或配置的任务。
+- 状态: active
+- 关联目标: G1
+'@
+
+Write-Utf8NoBom (Join-Path $Demo 'docs\GOALS.md') @'
+# 项目目标
+
+## G1 最小示例可离线验证
+
+- 指标: 隔离目录中的最小示例验收通过率
+- 基线: 待测
+- 基线实测日期: 待测
+- 目标值: 100% 验收项通过
+- 目标日期: 2035-12-31
+- 护栏: 不删除失败样例；不修改业务项目外文件；不修改全局配置
+- 度量方式: 运行 SAT 最小示例并保存命令输出与退出码
+- 状态: active
+'@
+
+Write-Utf8NoBom (Join-Path $Demo 'docs\ARCHITECTURE.md') @'
+# 最小示例架构说明
+
+## 概览
+
+最小示例项目只包含本地文档与 SAT 状态目录，用于验证从初始化到任务验收的完整流程。
+
+## 组件
+
+- docs 目录：保存设计原则、项目目标、架构说明与决策记录。
+- .sat 目录：保存配置、任务、索引与持久证据。
+- tmp 目录：保存临时结果与真实命令输出。
+
+## 数据与持久化
+
+所有状态使用工作区内相对路径，复制项目目录后可运行 sat resume 恢复。
+
+## 决策记录
+
+暂无独立 ADR；本示例遵循 P1 与 G1。
+'@
+
+& $Sat -C $Demo project check --json
+if ($LASTEXITCODE -ne 0) { throw "project check 失败，退出码 $LASTEXITCODE" }
+```
+
+预期：`init` 成功创建 7 个文件和 7 个目录；替换文档后 `project check --json` 返回 `ok: true`、退出码 0。因为 G1 的基线写的是“待测”，可能看到 `BASELINE_PENDING` 提示；**提示不是错误**。如果出现 `PLACEHOLDER`、`REF_UNKNOWN` 或字段缺失错误，按错误路径修复文档，不要删除校验。
+
+### 7.2 创建 L2 任务并取得唯一下一步
+
+```powershell
+& $Sat -C $Demo task create --title "验证最小示例链路" --level L2 --goal G1 --accept "示例说明已同步" --json
+if ($LASTEXITCODE -ne 0) { throw "task create 失败，退出码 $LASTEXITCODE" }
+
+& $Sat -C $Demo next --json
+if ($LASTEXITCODE -ne 0) { throw "next 失败，退出码 $LASTEXITCODE" }
+
+& $Sat -C $Demo context --json --max-chars 2000
+if ($LASTEXITCODE -ne 0) { throw "context 失败，退出码 $LASTEXITCODE" }
+```
+
+预期：`task create` 的 `data.id` 为 `T-0001`，`data.plan.steps` 有 3 个步骤（`S1` 定位与影响分析、`S2` 实施与验证、`S3` 验收与交付）；`next` 的 `data.state` 为 `ready`、当前步骤为 `S1`；`context` 返回当前步骤、验收项、硬约束、结果 JSON 模板，且不超过 2000 字符预算。
+
+### 7.3 提交 S1（分析步骤）与 S2（真实运行验证）
+
+```powershell
+Write-Utf8NoBom (Join-Path $Demo 'tmp\analysis.md') @'
+# 影响分析
+
+- 现状：示例项目只有文档与状态目录。
+- 影响范围：仅新增最小说明，不改动业务代码。
+- 实施步骤：初始化 -> 记录分析 -> 运行启动器版本验证 -> 验收。
+- 风险与回退：不修改业务项目外文件；失败时停止并按退出码修复。
+'@
+
+Write-Utf8NoBom (Join-Path $Demo 'tmp\result.json') @'
+{
+  "taskId": "T-0001",
+  "stepId": "S1",
+  "status": "done",
+  "summary": "完成现状、影响与风险分析。",
+  "evidence": [
+    {
+      "id": "E1",
+      "type": "file",
+      "path": "tmp/analysis.md",
+      "summary": "定位与影响分析记录"
+    }
+  ],
+  "acceptance": [
+    {"acceptanceId": "S1-A1", "status": "pass", "evidenceIds": ["E1"], "note": "包含现状、影响范围、实施步骤与风险"},
+    {"acceptanceId": "S1-A2", "status": "pass", "evidenceIds": ["E1"], "note": "方案对齐 G1 与 P1"}
+  ]
+}
+'@
+
+& $Sat -C $Demo step submit --file tmp/result.json --json
+if ($LASTEXITCODE -ne 0) { throw "S1 提交失败，退出码 $LASTEXITCODE" }
+& $Sat -C $Demo next --json
+if ($LASTEXITCODE -ne 0) { throw "next(S2) 失败，退出码 $LASTEXITCODE" }
+
+# 真实运行启动器并把输出写入工作区日志（记录真实退出码）
+$VersionOut = & $Sat --version 2>&1
+$VersionExit = $LASTEXITCODE
+if ($VersionExit -ne 0) { throw "sat --version 失败，退出码 $VersionExit" }
+$LogText = "command: sat --version`nexit=$VersionExit`n$($VersionOut -join "`n")`n"
+Write-Utf8NoBom (Join-Path $Demo 'tmp\check.log') $LogText
+
+Write-Utf8NoBom (Join-Path $Demo 'tmp\result.json') @'
+{
+  "taskId": "T-0001",
+  "stepId": "S2",
+  "status": "done",
+  "summary": "验证启动器可执行并保存真实版本输出。",
+  "evidence": [
+    {
+      "id": "E1",
+      "type": "command",
+      "command": "sat --version",
+      "exitCode": 0,
+      "summary": "启动器版本命令实际通过",
+      "path": "tmp/check.log"
+    }
+  ],
+  "acceptance": [
+    {"acceptanceId": "S2-A1", "status": "pass", "evidenceIds": ["E1"], "note": "仅验证启动器，不修改业务文件"},
+    {"acceptanceId": "S2-A2", "status": "pass", "evidenceIds": ["E1"], "note": "命令退出码为 0 且日志已保存"}
+  ]
+}
+'@
+
+& $Sat -C $Demo step submit --file tmp/result.json --json
+if ($LASTEXITCODE -ne 0) { throw "S2 提交失败，退出码 $LASTEXITCODE" }
+```
+
+预期：两次 `step submit` 均退出码 0；S1 的 `tmp/analysis.md` 被复制到 `.sat/evidence/T-0001/S1/`，S2 的 `tmp/check.log` 被复制到 `.sat/evidence/T-0001/S2/` 并写入 SHA-256 与时间元数据。若 `step submit` 退出码为 1，读取 JSON 的 `errors[].code`（如 `EVIDENCE_MISSING`、`ACCEPTANCE_MISSING`）并修正证据/验收映射，不要修改 `.sat/tasks/*.json` 绕过。
+
+### 7.4 提交最终验收并运行 `acceptance check` / `verify`
+
+```powershell
+Write-Utf8NoBom (Join-Path $Demo 'tmp\result.json') @'
+{
+  "taskId": "T-0001",
+  "stepId": "S3",
+  "status": "done",
+  "summary": "完成最小示例验收与交付说明。",
+  "evidence": [
+    {
+      "id": "E1",
+      "type": "note",
+      "summary": "最小示例验收摘要",
+      "content": "已完成 init、文档检查、L2 任务的 S1/S2 步骤提交与 S3 验收；证据与日志保存在工作区 .sat/evidence 与 tmp/。"
+    }
+  ],
+  "acceptance": [
+    {"acceptanceId": "AC-1", "status": "pass", "evidenceIds": ["E1"], "note": "交付内容符合任务描述"},
+    {"acceptanceId": "AC-2", "status": "pass", "evidenceIds": ["E1"], "note": "示例说明已同步"}
+  ]
+}
+'@
+
+& $Sat -C $Demo step submit --file tmp/result.json --json
+if ($LASTEXITCODE -ne 0) { throw "S3 提交失败，退出码 $LASTEXITCODE" }
+& $Sat -C $Demo acceptance check --json
+if ($LASTEXITCODE -ne 0) { throw "acceptance check 失败，退出码 $LASTEXITCODE" }
+& $Sat -C $Demo verify --json
+if ($LASTEXITCODE -ne 0) { throw "verify 失败，退出码 $LASTEXITCODE" }
+```
+
+预期：三次 `step submit` 与 `acceptance check`、`verify` 全部退出码 0；`verify` 的 JSON 顶层 `ok` 为 `true`，摘要表示项目检查、证据复验与任务验收全部通过（任务 `T-0001`）。`acceptance check`/`verify` 每次都会重新读取并校验持久化证据；之后即使删除或篡改 `.sat/evidence`、或让证据过期，再次 `verify` 也会失败（退出码 1，如 `EVIDENCE_MISSING`、`EVIDENCE_HASH_MISMATCH`、`EVIDENCE_EXPIRED`、`TASK_FALSE_COMPLETION`）。
+
+## 8. 最小示例（POSIX 路径）
+
+前提：已按第 4 节完成 POSIX 构建，且当前 shell 中 `SAT_HOME` 指向已构建目录；`INSTALL_ROOT` 建议设为工作区 `tmp` 下全新目录（不要把 `DEMO` 指向真实业务项目）。以下命令与第 7 节做同样的事。
+
+```sh
+set -eu
+: "${SAT_HOME:?请先设置 SAT_HOME 指向已构建的 SAT 目录}"
+SAT="$SAT_HOME/bin/sat"
+[ -x "$SAT" ] || { echo "启动器不可执行：$SAT" >&2; exit 1; }
+satc() {
+  ws="$1"; shift
+  if command -v cygpath >/dev/null 2>&1; then ws="$(cygpath -m "$ws")"; fi
+  "$SAT" -C "$ws" "$@"
+}
+
+INSTALL_ROOT="${INSTALL_ROOT:-${SAT_INSTALL_ROOT:-${XDG_DATA_HOME:-$HOME/.local/share}/seekey-tools}}"
+DEMO="$INSTALL_ROOT/sat-demo-project"
+if [ -e "$DEMO" ]; then
+  echo "示例目录已存在：$DEMO；请换全新目录，不要覆盖" >&2
+  exit 1
+fi
+mkdir -p "$DEMO"
+
+satc "$DEMO" init --name "SAT 最小示例" --java-package "com.example.demo" --json
+
+cat > "$DEMO/docs/PRINCIPLES.md" <<'EOF'
+# 设计原则
+
+## P1 证据先于完成
+
+- 原则: 没有可复验证据，不得把步骤或任务标记为完成。
+- 取舍依据: 防止把小模型表面完成误判为真实完成（服务 G1）。
+- 代价: 需要保存真实输出并等待验收，交付速度变慢。
+- 适用边界: 适用于会改变代码、文档或配置的任务。
+- 状态: active
+- 关联目标: G1
+EOF
+
+cat > "$DEMO/docs/GOALS.md" <<'EOF'
+# 项目目标
+
+## G1 最小示例可离线验证
+
+- 指标: 隔离目录中的最小示例验收通过率
+- 基线: 待测
+- 基线实测日期: 待测
+- 目标值: 100% 验收项通过
+- 目标日期: 2035-12-31
+- 护栏: 不删除失败样例；不修改业务项目外文件；不修改全局配置
+- 度量方式: 运行 SAT 最小示例并保存命令输出与退出码
+- 状态: active
+EOF
+
+cat > "$DEMO/docs/ARCHITECTURE.md" <<'EOF'
+# 最小示例架构说明
+
+## 概览
+
+最小示例项目只包含本地文档与 SAT 状态目录，用于验证从初始化到任务验收的完整流程。
+
+## 组件
+
+- docs 目录：保存设计原则、项目目标、架构说明与决策记录。
+- .sat 目录：保存配置、任务、索引与持久证据。
+- tmp 目录：保存临时结果与真实命令输出。
+
+## 数据与持久化
+
+所有状态使用工作区内相对路径，复制项目目录后可运行 sat resume 恢复。
+
+## 决策记录
+
+暂无独立 ADR；本示例遵循 P1 与 G1。
+EOF
+
+satc "$DEMO" project check --json
+
+satc "$DEMO" task create --title "验证最小示例链路" --level L2 --goal G1 --accept "示例说明已同步" --json
+satc "$DEMO" next --json
+satc "$DEMO" context --json --max-chars 2000
+
+cat > "$DEMO/tmp/analysis.md" <<'EOF'
+# 影响分析
+
+- 现状：示例项目只有文档与状态目录。
+- 影响范围：仅新增最小说明，不改动业务代码。
+- 实施步骤：初始化 -> 记录分析 -> 运行启动器版本验证 -> 验收。
+- 风险与回退：不修改业务项目外文件；失败时停止并按退出码修复。
+EOF
+
+cat > "$DEMO/tmp/result.json" <<'EOF'
+{
+  "taskId": "T-0001",
+  "stepId": "S1",
+  "status": "done",
+  "summary": "完成现状、影响与风险分析。",
+  "evidence": [
+    {
+      "id": "E1",
+      "type": "file",
+      "path": "tmp/analysis.md",
+      "summary": "定位与影响分析记录"
+    }
+  ],
+  "acceptance": [
+    {"acceptanceId": "S1-A1", "status": "pass", "evidenceIds": ["E1"], "note": "包含现状、影响范围、实施步骤与风险"},
+    {"acceptanceId": "S1-A2", "status": "pass", "evidenceIds": ["E1"], "note": "方案对齐 G1 与 P1"}
+  ]
+}
+EOF
+satc "$DEMO" step submit --file tmp/result.json --json
+satc "$DEMO" next --json
+
+"$SAT" --version > "$DEMO/tmp/check.log" 2>&1
+printf '\nexit=0\n' >> "$DEMO/tmp/check.log"
+
+cat > "$DEMO/tmp/result.json" <<'EOF'
+{
+  "taskId": "T-0001",
+  "stepId": "S2",
+  "status": "done",
+  "summary": "验证启动器可执行并保存真实版本输出。",
+  "evidence": [
+    {
+      "id": "E1",
+      "type": "command",
+      "command": "sat --version",
+      "exitCode": 0,
+      "summary": "启动器版本命令实际通过",
+      "path": "tmp/check.log"
+    }
+  ],
+  "acceptance": [
+    {"acceptanceId": "S2-A1", "status": "pass", "evidenceIds": ["E1"], "note": "仅验证启动器，不修改业务文件"},
+    {"acceptanceId": "S2-A2", "status": "pass", "evidenceIds": ["E1"], "note": "命令退出码为 0 且日志已保存"}
+  ]
+}
+EOF
+satc "$DEMO" step submit --file tmp/result.json --json
+
+cat > "$DEMO/tmp/result.json" <<'EOF'
+{
+  "taskId": "T-0001",
+  "stepId": "S3",
+  "status": "done",
+  "summary": "完成最小示例验收与交付说明。",
+  "evidence": [
+    {
+      "id": "E1",
+      "type": "note",
+      "summary": "最小示例验收摘要",
+      "content": "已完成 init、文档检查、L2 任务的 S1/S2 步骤提交与 S3 验收；证据与日志保存在工作区 .sat/evidence 与 tmp/。"
+    }
+  ],
+  "acceptance": [
+    {"acceptanceId": "AC-1", "status": "pass", "evidenceIds": ["E1"], "note": "交付内容符合任务描述"},
+    {"acceptanceId": "AC-2", "status": "pass", "evidenceIds": ["E1"], "note": "示例说明已同步"}
+  ]
+}
+EOF
+satc "$DEMO" step submit --file tmp/result.json --json
+satc "$DEMO" acceptance check --json
+satc "$DEMO" verify --json
+```
+
+预期与第 7 节相同：退出码均为 0；若脚本因 `set -e` 提前结束，查看最后一条 JSON 的 `errors[].code` 并修复，不要跳过命令。
+
+## 9. 预期输出、退出码与失败处理
+
+### 9.1 退出码
+
+| 退出码 | 含义 | 智能体动作 |
+| --- | --- | --- |
+| 0 | 成功/检查通过/步骤推进/任务完成 | 继续下一步或回报 |
+| 1 | 校验或门禁失败：文档错误、占位符、无效引用、索引/任务无效、证据缺失/失败/过期/篡改、验收未通过 | 读取 JSON `errors[].code` 与 `path`/`hint`，修正后重试；不要删校验或改状态文件 |
+| 2 | 用法或配置错误：参数错误、`.sat/config.yaml` 非法、路径参数危险、`--file` 不存在或越界 | 修正命令行或配置；不要绕过路径校验 |
+| 3 | 状态前置条件或等待人工：未初始化、无活动任务、活动任务冲突、步骤阻塞、等待人工批准、任务已完成无下一步 | 停止自动重试；转协调者或人工负责人处理 |
+| 4 | 内部/启动器错误：缺 fat JAR（启动器退出 4）、磁盘/权限等意外错误 | 检查构建产物与文件权限；必要时设置 `SAT_DEBUG=1` 后重试并报告 |
+
+所有命令支持 `--json`；`--json` 时 stdout 是纯 JSON 信封：`ok`、`command`、`exitCode`、`summary`、`data`、`errors`、`warnings`。错误元素含 `code`、`path`、`message`，常见还含 `hint`。
+
+### 9.2 常见失败与处理
+
+| 现象/错误 | 原因 | 处理 |
+| --- | --- | --- |
+| `未找到 seekey-agent-toolkit-1.0.0.jar` / `fat JAR not found` | 未构建或目录结构不对 | 回到第 3.2/4.1 节在源码中构建；确认 `dist\` 或 `sat-cli\target\` 下有 JAR；不要手建空 JAR |
+| `未找到 mvn` / `jar tool not found` | 缺少 Maven/JDK 工具或未设置会话变量 | 按 2.3 仅设置当前会话 `SAT_MVN`、`JAVA_HOME`；不要修改全局 PATH |
+| `git clone` 提示目录已存在 | 目标目录已存在 | 不要覆盖；用新目录，或按第 11 节升级/回滚 |
+| Maven 构建失败（依赖下载/网络） | 首次需解析 Maven 依赖，网络或仓库不可用 | 检查网络/代理或准备本地 Maven 仓库；不要删除测试或伪造验证；记录失败退出码并报告 |
+| `project check` 退出 1，错误 `PLACEHOLDER`/`FIELD_MISSING`/`REF_UNKNOWN` | 模板占位未填、字段缺失或引用不存在的 P/G/R/ADR | 按对应 Skill 填写并保持引用真实；不要保留未替换模板 |
+| `BASELINE_PENDING` 提示 | 目标基线或日期写“待测” | 这是提示不是失败；实测后再更新基线与日期，不得编造 |
+| `BASELINE_EXPIRED` 或证据 `EVIDENCE_EXPIRED` | 基线超过 `baselineMaxAgeDays`（默认 90 天）或证据超过 `evidenceMaxAgeDays`（默认 14 天） | 重新实测并更新日期；证据过期需重新运行真实命令并提交新的结果 |
+| `step submit` 退出 1 且 `EVIDENCE_MISSING`/`ACCEPTANCE_MISSING`/`EVIDENCE_FAILED` | 证据文件不存在、为空、退出码非 0、引用 id 未提交或验收项未覆盖 | 真实运行命令保存输出，修正 `tmp/result.json` 的 evidence 与 acceptance 映射；不要手改 `.sat/tasks/` |
+| `step submit` 退出 3 且任务 `awaiting_human` | L4/L5 或 `--human-accept` 的人工项尚未批准 | 停下来把 `pendingHuman` 与证据路径交给人工负责人；只有人工填写 `tmp/human-review.json` 并提交 `step submit --file tmp/human-review.json` 才能完成；执行者不得代签 |
+| `ACTIVE_TASK_EXISTS`（退出 3） | 当前活动任务未完成，又创建了会激活的新任务 | 先完成/切换现有任务，或创建时加 `--no-activate`；不要手改 `index.json` 绕过 |
+| `EVIDENCE_HASH_MISMATCH` | 持久证据文件被修改 | 重新真实运行并把新证据路径提交；不要回改哈希 |
+| JSON 输出乱码 | 终端编码或 PowerShell 重定向未按 UTF-8 处理 | 交互查看；需要保存时用 `Out-File -Encoding utf8` 或在支持 UTF-8 的终端重跑；`--json` 字节本身为 UTF-8 |
+| 路径包含中文/空格失败 | 未引用变量或使用 `cd` 后相对路径 | PowerShell 用变量与 `-LiteralPath`、`& $Sat`；POSIX 所有变量加双引号；始终用绝对 `-C` 路径 |
+
+### 9.3 失败时的停止规则
+
+- 退出码 1/2：读取错误码并修正输入或文档；同一错误连续两次未解决就停止并向人工报告命令、退出码与完整错误 JSON（脱敏后）。
+- 退出码 3：不要盲目重试同一输入；确认是否等待人工批准或活动任务冲突，交给协调者/人工处理。
+- 退出码 4：检查是否缺少构建产物、Java 未找到、磁盘权限或路径配置问题；保留 stderr 与 `errors`，不要删除证据目录后宣称完成。
+- 任何情况下都不得输出 token/密码/凭据；若外部工具错误信息包含凭据，先脱敏再报告。
+
+## 10. 最小示例的预期关键输出
+
+只用于核对，不要把日志写死为唯一允许格式；以退出码与 `ok` 为准：
+
+- `init --json`：`ok: true`、`exitCode: 0`，摘要类似 `初始化完成：新建 7 个文件、7 个目录；已有内容未被覆盖。`；`data.createdFiles` 列出上述 7 个文件。
+- 第二次 `init --json`：`ok: true`，摘要提示文件已存在、保持原样（幂等），不覆盖已改文档。
+- `project check --json`（填写文档后）：`ok: true`、`exitCode: 0`，`errors` 为空；可能出现 `BASELINE_PENDING`、源目录不存在等提示。
+- `task create --json`：`data.id: "T-0001"`、`data.level: "L2"`，`data.plan.steps` 长度为 3。
+- `next --json`：`data.state: "ready"`，第一次 `data.step.id: "S1"`。
+- `step submit --json`：每次步骤提交 `ok: true`、`exitCode: 0`；最终 S3 提交后任务状态为 `completed`。
+- `acceptance check --json`、`verify --json`：`ok: true`、`exitCode: 0`，`errors` 为空；`verify` 摘要表示项目检查、证据复验与任务验收全部通过。
+
+## 11. 重复部署、升级与回滚
+
+### 11.1 重复部署/幂等
+
+- 再次运行 `sat -C $BizProject init` 是安全的：已有文件不覆盖，摘要会显示幂等；如果业务项目已填写文档，保持不变。
+- 重复运行 `packaging/build-dist.ps1` 或 `packaging/build-dist.sh`：只重建 `SAT_HOME\dist\` 与 `SAT_HOME\tmp\dist-stage\` 中的构建产物；不会修改 `BIZ_PROJECT`，不会重置业务项目的 `.sat/` 或文档。构建脚本先跑 Maven 测试再打包。
+- 如果只需要重新打包且 `sat-cli\target` 已有通过测试的 fat JAR，可仅在当前进程设置 `SAT_SKIP_BUILD=1` 复用（PowerShell：`$env:SAT_SKIP_BUILD='1'`；POSIX：`SAT_SKIP_BUILD=1`）；不要在没有有效 JAR 时使用跳过构建。
+
+### 11.2 升级（保留旧版本，不覆盖源码）
+
+升级前先确认：
+
+```powershell
+# 业务项目状态备份（只复制到确认的备份位置；不要放入版本库，也不要用 tmp 作为唯一长期备份）
+$BackupRoot = Join-Path $env:USERPROFILE 'seekey-backups'
+New-Item -ItemType Directory -Force -Path $BackupRoot | Out-Null
+$Stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+Copy-Item -LiteralPath (Join-Path $BizProject '.sat') -Destination (Join-Path $BackupRoot "biz-sat-$Stamp") -Recurse -Force
+```
+
+推荐**并列目录升级**（最容易回滚，不接触旧目录）：
+
+```powershell
+$OldSatHome = $SatHome
+$NewSatHome = Join-Path $InstallRoot ("seekey-agent-toolkit-" + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+# 用第 3.1 节方式把新版本克隆到 $NewSatHome（确保目录不存在），再用第 3.2 节构建
+# 构建和最小示例验证成功后，把当前会话变量切换到新版本：
+# $SatHome = $NewSatHome
+# $Sat = Join-Path $SatHome 'bin\sat.cmd'
+```
+
+旧目录仍然存在；如果新版本验证失败，只需把 `$SatHome`/`$Sat` 切回 `$OldSatHome`（或重新打开旧版本目录），业务项目文件未被触碰。
+
+如果是已有 Git 克隆的**原地升级**（仅当工作树干净、没有本地修改时）：
+
+```powershell
+Push-Location $SatHome
+try {
+    if ((git status --porcelain)) { throw 'SAT 工具目录有未提交修改：停止原地升级，改用并列目录' }
+    $PrevCommit = git rev-parse HEAD
+    git fetch origin main
+    # 只允许快进；若历史分叉或需要合并，停止并改用并列目录，不要强推/强行重置
+    git merge --ff-only origin/main
+    # 记录 $PrevCommit 用于回滚；随后重新执行 packaging\build-dist.ps1 并运行第 7 节示例验证
+} finally {
+    Pop-Location
+}
+```
+
+POSIX 原地升级同理使用 `git fetch origin main && git merge --ff-only origin/main`；若失败不要 `git reset --hard`，回到旧并列目录或按备份回滚。
+
+无 Git 的归档部署升级：把旧 `seekey-agent-toolkit` 目录改名保留（如 `seekey-agent-toolkit-old-日期`），下载新 `main.zip` 解压到**全新**目录并构建、验证；回滚时把变量指回旧目录即可。不要删除旧目录直到新版本验收通过。
+
+升级后验证清单：
+
+1. 新目录 `bin\sat.cmd --version`（或 POSIX `bin/sat --version`）退出 0；
+2. `packaging/build-dist` 退出 0；
+3. 在新 `tmp` 示例目录重新跑第 7/8 节，`verify --json` 退出 0；
+4. 对真实业务项目只运行只读检查：`& $Sat -C $BizProject project check --json`、`resume --json`、`verify --json`；不要自动改业务 `.sat/`；
+5. 若 `.sat/config.yaml` 出现未知字段/版本问题，先停止并恢复备份，不要手工删改任务 JSON 来“修好”。
+
+### 11.3 回滚
+
+- **并列目录部署（推荐）**：停止使用新目录，把当前会话的 `$SatHome`/`$Sat`（POSIX 的 `SAT_HOME`/`SAT`）指回旧版本目录；业务项目 `.sat` 未改则无需恢复。
+- **原地 Git 升级回滚**：在工作树干净的前提下切回升级前记录的 `$PrevCommit`（只影响工具源码仓库，不影响业务项目）：
+
+  ```powershell
+  Push-Location $SatHome
+  try {
+      if ((git status --porcelain)) { throw '工具目录不干净，先保存/清理自己的修改再回滚' }
+      git switch --detach $PrevCommit
+      # 重新执行 packaging\build-dist.ps1，再运行第 7 节示例验证
+  } finally {
+      Pop-Location
+  }
+  ```
+
+- **业务项目 `.sat` 回滚**：如果升级过程中修改了业务项目的 `.sat` 且验证失败，先停止，确认来源后用上面的备份目录替换回原 `.sat`（替换前保留当前副本），再运行 `sat -C $BizProject resume --json` 与 `verify --json`；不要覆盖业务源代码或文档，除非用户明确要求。
+- 回滚后仍要保留 `LICENSE`；不要用强推、`git push --force` 或删除远端历史的方式“回滚”；本部署流程本身不执行任何推送或发布。
+
+## 12. 实测记录与未实测项
+
+本次验收在隔离的 `tmp/` 目录中从**公开 GitHub 仓库的全新源码副本**按本文命令执行，未在本机真实业务项目部署、未修改全局配置或凭据：
+
+- **实测通过**：Windows 11 x64 + Windows PowerShell 5.1 + OpenJDK 26.0.1 + Maven 3.9.16 + Git 2.56.1：
+  - PowerShell 主路径：全新公开克隆 → `packaging\build-dist.ps1` 从 `sat-cli` 子目录完成 Maven 测试与打包 → 生成 fat JAR/便携 ZIP → 免 PATH 调用 `bin\sat.cmd`；
+  - 最小示例：全新 `tmp` 项目 `init` → 填写文档 → `project check` 退出 0 → L2 任务 → S1/S2/S3 提交 → `acceptance check` 与 `verify` 退出 0；
+  - 本轮两个测试目录使用隔离的普通 ASCII 路径；含中文/空格的路径请严格使用本文的变量加引号写法与 `satc`（仓库的 `tests/e2e.sh` 覆盖中文/空格与复制恢复，但本次文档部署验收未另外复跑该场景）。
+- **部分实测**：POSIX 路径在 Windows Git Bash（同一环境的 POSIX shell）执行构建与最小示例，命令与原生 Linux/macOS 相同但原生 Linux/macOS 未实测；若目标机是 Linux/macOS，请按第 4.1/8 节复跑，并确认 ZIP 解压后的 `bin/sat` 执行位。
+- **未实测**：Orca/Astra 宿主的自动技能发现/提示词工作流、OMP 的 `skill://` 自动加载与项目级技能配置（本文件仅验证显式路径读取与 CLI 契约）；Windows jlink 运行时生成与运行时 ZIP 最小示例（可选步骤；现有 `packaging/build-runtime.ps1` 需完整 JDK 的 `jlink.exe`）；Qwen4-35B-A3B 等具体小模型推理；DSH/WorkBuddy 宿主界面；Linux/macOS 原生打包与运行时。
+- **已知限制**：SAT 不执行 `command` 字段，只静态复验证据与哈希/时限；证据中的命令与实际输出之间的因果关系由执行者与人工验收负责；无认证机制，人工项需在受信协作环境由人工显式批准；单工作区单活，不要并发写同一 `.sat/`；需要跨机器离线使用时请保留完整工作区与 `LICENSE`，不要只复制 `tmp/`。
+
+## 13. 智能体完成前自查清单
+
+- [ ] 已获取公开源码到独立 `SAT_HOME`，未覆盖已存在目录；`LICENSE` 保留且未改动。
+- [ ] 构建在 `sat-cli/` 子目录通过打包脚本执行（不是仓库根目录直接 `mvn`）；能说明构建退出码与产物路径。
+- [ ] 启动器通过变量/绝对路径免 PATH 调用成功；未修改 PATH、profile、注册表、全局 Git/宿主配置或凭据。
+- [ ] `BIZ_PROJECT` 与 `SAT_HOME` 分离；`init` 只在确认的新/业务项目运行，未覆盖已有文档。
+- [ ] 最小示例的 `project check`、`acceptance check`、`verify` 均退出码 0；未伪造证据，未手改任务 JSON 绕过门禁。
+- [ ] 三个核心 Skill 与统一入口可用显式路径读取；宿主接入未实测项已如实标注。
+- [ ] 未输出任何 token/密钥；失败时报告了完整错误码、退出码与修复建议。
+- [ ] 未推送、未创建 Release、未发布包。

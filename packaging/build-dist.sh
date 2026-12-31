@@ -73,6 +73,7 @@ mkdir -p "$STAGE/lib" "$STAGE/bin" "$STAGE/packaging"
 cp "$TARGET_JAR" "$FAT_JAR"
 cp "$TARGET_JAR" "$STAGE/lib/$NAME.jar"
 cp "$ROOT_DIR/README.md" "$STAGE/README.md"
+cp "$ROOT_DIR/LICENSE" "$STAGE/LICENSE"
 cp "$ROOT_DIR/bin/sat" "$STAGE/bin/sat"
 cp "$ROOT_DIR/bin/sat.cmd" "$STAGE/bin/sat.cmd"
 chmod +x "$STAGE/bin/sat"
@@ -87,7 +88,9 @@ cp -R "$ROOT_DIR/adapters" "$STAGE/adapters"
  find "$STAGE/.sat/evidence" -mindepth 1 -maxdepth 1 -type d -name 'T-*' -exec rm -rf {} + 2>/dev/null || true
  cp "$ROOT_DIR/packaging/README.md" "$STAGE/packaging/README.md"
 cp "$ROOT_DIR/packaging/build-dist.sh" "$STAGE/packaging/build-dist.sh"
+cp "$ROOT_DIR/packaging/build-dist.ps1" "$STAGE/packaging/build-dist.ps1"
 cp "$ROOT_DIR/packaging/build-runtime.sh" "$STAGE/packaging/build-runtime.sh"
+cp "$ROOT_DIR/packaging/build-runtime.ps1" "$STAGE/packaging/build-runtime.ps1"
 # 清理示例/复制中不应进入分发包的临时产物
 find "$STAGE" -type d -name "tmp" -prune -exec rm -rf {} + 2>/dev/null || true
 find "$STAGE" -type d -name ".git" -prune -exec rm -rf {} + 2>/dev/null || true

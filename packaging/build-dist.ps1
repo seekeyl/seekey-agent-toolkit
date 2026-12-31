@@ -45,6 +45,7 @@ New-Item -ItemType Directory -Force -Path $StageRoot, $DistDir, (Join-Path $Stag
 Copy-Item $TargetJar $FatJar -Force
 Copy-Item $TargetJar (Join-Path $Stage "lib\$Name.jar") -Force
 Copy-Item (Join-Path $Root 'README.md') (Join-Path $Stage 'README.md') -Force
+Copy-Item (Join-Path $Root 'LICENSE') (Join-Path $Stage 'LICENSE') -Force
 Copy-Item (Join-Path $Root 'bin\sat') (Join-Path $Stage 'bin\sat') -Force
 Copy-Item (Join-Path $Root 'bin\sat.cmd') (Join-Path $Stage 'bin\sat.cmd') -Force
 Copy-Item (Join-Path $Root 'skills') (Join-Path $Stage 'skills') -Recurse -Force

@@ -1,14 +1,14 @@
 # 打包与运行时说明
 
-SAT 交付物全部由本目录脚本生成，**不联网上传、不发布**任何 registry 或市场。
+SAT 交付物全部由本目录脚本生成，脚本本身**不联网上传、不发布**任何 registry 或市场；正式 `v1.0.0` Release 资产由维护者校验后通过 `gh` 上传（见根目录 README“下载与校验”）。
 
 ## 交付物
 
 | 文件 | 说明 |
 | --- | --- |
 | `dist/seekey-agent-toolkit-1.0.0.jar` | 离线可运行 fat JAR（Java 21 字节码；Picocli/Jackson/CommonMark/技能模板全部内置） |
-| `dist/seekey-agent-toolkit-1.0.0.zip` | 可移植便携 ZIP：`bin/sat`、`bin/sat.cmd`、`lib/*.jar`、`skills/`、`adapters/`、`examples/`、`docs/`、`README.md`、打包说明；需要目标机已安装 Java 21+ |
-| `dist/win-runtime/` | Windows x64 jlink 最小运行时（可选，见下方说明） |
+| `dist/seekey-agent-toolkit-1.0.0.zip` | 可移植便携 ZIP：`bin/sat`、`bin/sat.cmd`、`lib/*.jar`、`skills/`、`adapters/`、`examples/`、`docs/`、`README.md`、`LICENSE`、打包说明；需要目标机已安装 Java 21+ |
+| `dist/win-runtime/` | Windows x64 jlink 最小运行时（可选，见下方说明；含 `legal/` 许可文件） |
 | `dist/seekey-agent-toolkit-1.0.0-windows-x64.zip` | 便携 ZIP + `runtime/` 的 Windows 免安装 Java 版本；启动器优先使用包内运行时 |
 | `dist/SHA256SUMS` | 构建脚本生成的校验值（若系统有 `sha256sum`） |
 
@@ -66,7 +66,7 @@ jlink --add-modules java.base,java.logging,java.xml --strip-debug --no-header-fi
 
 - 运行时由完整 JDK 的 `jlink` 生成，只包含 `java.base`、`java.logging`、`java.xml`（SAT 及其依赖所需模块）。
 - **jlink 只能生成当前操作系统与架构可用的运行时**，不能从 Linux 交叉生成 Windows 运行时；如需 Windows 运行时，请在 Windows + JDK 21 上运行 `packaging/build-runtime.ps1` 或 Git Bash 的 `build-runtime.sh`。
-- 本次仓库交付的 `dist/win-runtime/` 若由 JDK 21 生成，则适合无全局 Java 的 Windows x64 机器；具体版本记录在 `dist/win-runtime/release` 文件与最终验收报告中。
+- `v1.0.0` 官方 Windows 运行时包内 `runtime/` 由 Microsoft Build of OpenJDK **21.0.13.1**（2026-11-17 LTS，下载校验与官方 `.sha256sum.txt` 一致）通过 `jlink` 生成，模块为 `java.base java.logging java.xml`；具体版本记录在 `dist/win-runtime/release`。该运行时适合无全局 Java 的 Windows x64 机器；包内 `runtime/legal/` 保留 JDK 许可与第三方声明。
 - 启动器优先级：便携包根目录 `runtime/` → 仓库 `dist/win-runtime/` → `SAT_JAVA_HOME` → `JAVA_HOME` → `PATH` 中的 `java`。在 Windows 运行时包内，`bin\sat.cmd` 与 `bin\sat` 都会优先选中 `runtime\bin\java.exe`。
 
 ## 跨平台说明

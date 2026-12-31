@@ -1,0 +1,9 @@
+# Local run/copy artifacts under examples/.
+# Shared .sat configs, evidence logs and example fixtures remain trackable.
+**/tmp/
+.env
+.env.*
+*.local
+.idea/
+.vscode/
+*.iml

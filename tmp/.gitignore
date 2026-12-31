@@ -1,0 +1,4 @@
+# Local temporary files under tmp/ are never tracked.
+# Keep this shared ignore rule itself tracked.
+*
+!.gitignore

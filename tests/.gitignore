@@ -1,0 +1,9 @@
+# Local test logs/temp outputs; e2e workspaces live under repository tmp/.
+*.log
+*.tmp
+.env
+.env.*
+*.local
+.idea/
+.vscode/
+*.iml

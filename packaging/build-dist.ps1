@@ -61,6 +61,7 @@ Copy-Item (Join-Path $Root 'packaging\build-runtime.sh') (Join-Path $Stage 'pack
 Copy-Item (Join-Path $Root 'packaging\build-dist.ps1') (Join-Path $Stage 'packaging\build-dist.ps1') -Force
 Copy-Item (Join-Path $Root 'packaging\build-runtime.ps1') (Join-Path $Stage 'packaging\build-runtime.ps1') -Force
 Get-ChildItem $Stage -Recurse -Directory -Force | Where-Object { $_.Name -in @('tmp', '.git') } | Sort-Object FullName -Descending | ForEach-Object { Remove-Item -Recurse -Force $_.FullName }
+Get-ChildItem $Stage -Recurse -File -Force | Where-Object { $_.Name -eq '.gitignore' } | Remove-Item -Force
 
 $PortableZip = Join-Path $DistDir "$Name.zip"
 if (Test-Path $PortableZip) { Remove-Item -Force $PortableZip }

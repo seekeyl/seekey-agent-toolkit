@@ -1,0 +1,4 @@
+# Local packaging outputs: fat JAR, portable/runtime ZIPs, SHA256SUMS and jlink runtime.
+# Build/package scripts must not ship this file; keep it tracked here.
+*
+!.gitignore

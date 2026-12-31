@@ -1,0 +1,14 @@
+# Maven build output and caches
+target/
+*.class
+*.log
+dependency-reduced-pom.xml
+.mvn/timing.properties
+
+# Local-only configuration and editor/IDE files
+.env
+.env.*
+*.local
+.idea/
+.vscode/
+*.iml

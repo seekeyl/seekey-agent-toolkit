@@ -45,7 +45,7 @@ SAT 把长期设计原则（P）、可量化目标（G）、实证研究（R）�
 
 【第三步：备份、隔离与安装】
 7. 部署前备份任何已存在的 SAT 目录、宿主提示/技能接入文件和将要修改的用户级 PATH 值，记录备份路径与恢复方法。目标已存在时不要覆盖：备份后使用新的版本化目录，或先向用户说明并获得确认。删除、覆盖、提权、注册系统级组件等不可逆或高权限操作必须先向用户说明并取得确认。
-8. 将工具安装到独立工具目录（SAT_HOME，例如用户目录下的 seekey-tools/seekey-agent-toolkit，或用户指定的新目录）；工具目录与业务项目 BIZ_PROJECT 必须分离。不要对现有业务项目执行 init、不要修改其他项目、不要删除它们的 .sat 或 docs；示例和测试只使用全新的示例目录或当前工作区 tmp 下的隔离目录。
+8. 将工具安装到独立工具目录（优先使用环境变量 SAT_HOME 或明确占位符 <SAT_HOME>；未设置时自动检测用户目录下 seekey-tools/seekey-agent-toolkit 等安全新目录，不硬编码本机目录）；工具目录与业务项目 BIZ_PROJECT（占位符 <BIZ_PROJECT>）必须分离。不要对现有业务项目执行 init、不要修改其他项目、不要删除它们的 .sat 或 docs；示例和测试只使用全新的示例目录或当前工作区 tmp 下的隔离目录。
 9. 安装统一入口 skills/seekey-agent-toolkit 与三个核心 Skill：skills/design-principles、skills/project-goals、skills/empirical-research；确认每个目录的 SKILL.md、templates/、checklists/、examples/ 等文件随安装保留且可读。优先使用宿主已验证支持的原生项目/会话级加载；若不能确认支持自动加载，就用显式绝对路径读取各 SKILL.md，不得声称已自动加载，也不要把技能复制到全局目录。
 10. 如需让 sat 命令可直接调用，只允许修改当前用户级 PATH：先备份旧值、保留已有条目、不写系统级 PATH/注册表，并记录修改与恢复命令。能通过变量或绝对路径（bin\sat.cmd 或 bin/sat）调用时优先不改 PATH。不要修改模型、模型渠道、API 密钥、Codex 或其他程序配置；不要安装管理服务/守护进程；不要输出任何 token、密码或凭据。
 
@@ -74,14 +74,14 @@ SAT 把长期设计原则（P）、可量化目标（G）、实证研究（R）�
 【读取说明与示例路径】
 1. 先读取 AI 部署指南：https://raw.githubusercontent.com/seekeyl/seekey-agent-toolkit/main/docs/AI-DEPLOY.md 和 README：https://raw.githubusercontent.com/seekeyl/seekey-agent-toolkit/main/README.md 。
 2. 若 raw 无法访问，改用 GitHub 页面 https://github.com/seekeyl/seekey-agent-toolkit/blob/main/docs/AI-DEPLOY.md 与 https://github.com/seekeyl/seekey-agent-toolkit/blob/main/README.md ，或只在当前工作区 tmp 下的全新目录克隆 https://github.com/seekeyl/seekey-agent-toolkit.git 后读取本地 docs/AI-DEPLOY.md 与 README.md；不要绕过认证。
-3. 下面路径仅为示例：本地源码 D:\Dev\workspace\aiworks\seekey-agent-toolkit，部署目标 D:\Dev\tools\sat。执行前必须按当前机器实际环境替换并确认目录真实存在、属于用户授权范围；不要把示例路径当作事实，也不要猜测 SOUL.md 的路径。
+3. 本提示词不提供本机固定路径：优先从环境变量 SAT_SOURCE_DIR（已有本地源码时）和 SAT_HOME（部署目标）读取；未设置时按指南自动检测，或在当前工作区 tmp 下选择全新目录。也可把 <SAT_SOURCE_DIR>、<SAT_HOME> 作为明确占位符，替换为当前机器实际路径并先确认目录真实存在且属于用户授权范围；不要猜测 SOUL.md 的路径，也不要把任何示例路径当作事实。
 
 【环境与边界】
 4. 检查 Windows/PowerShell、JDK 21+（java/javac/jar）、Maven 3.9+、Git、目录写权限；缺依赖只在当前会话用变量或工具目录方案解决，不安装系统级软件。不要修改系统级 PATH/注册表/profile、模型或模型渠道（保留已有 DeepSeek 原厂 Flash 配置）、API 密钥、Codex HTTPS/代理设置、其他项目或其他程序；不要安装新的管理服务/守护进程；不要对真实业务项目运行 init，不输出任何凭据。
-5. 公开仓库没有 GitHub Release 或预编译发行包。优先核验并复用本地 Windows 免安装包：若本地源码目录已经构建出 dist\seekey-agent-toolkit-1.0.0-windows-x64.zip（含 runtime）或 dist\seekey-agent-toolkit-1.0.0.zip，先检查版本/License/来源，核对 dist\SHA256SUMS（若校验文件不存在，如实记录，并在全新目录解压实际运行验证，不编造哈希）；在 tmp 下全新目录解压并运行 bin\sat.cmd --version 与 project check 自检。产物缺失、过期或校验失败时，按指南从公开源码构建并部署到实际目标目录（如 D:\Dev\tools\sat）；不要假设 Release 或官方安装包存在。
+5. 公开仓库没有 GitHub Release 或预编译发行包。优先核验并复用本地 Windows 免安装包：若 SAT_SOURCE_DIR 指向的本地源码目录已经构建出 dist\seekey-agent-toolkit-1.0.0-windows-x64.zip（含 runtime）或 dist\seekey-agent-toolkit-1.0.0.zip，先检查版本/License/来源，核对 dist\SHA256SUMS（若校验文件不存在，如实记录，并在全新目录解压实际运行验证，不编造哈希）；在 tmp 下全新目录解压并运行 bin\sat.cmd --version 与 project check 自检。产物缺失、过期或校验失败时，按指南从公开源码构建并部署到已确认的实际目标目录（SAT_HOME 或占位符 <SAT_HOME>）；不要假设 Release 或官方安装包存在。
 
 【备份与安装】
-6. 部署前备份已有部署目录（如 D:\Dev\tools\sat，存在时不要覆盖）、要修改的用户级 PATH 当前值和 SOUL.md，记录备份路径与恢复方法。覆盖、删除、提权或不可逆操作先说明并取得用户确认；存在旧目录时优先保留旧目录并使用新版本目录。
+6. 部署前备份已有部署目录（SAT_HOME 指向的目录，存在时不要覆盖）、要修改的用户级 PATH 当前值和 SOUL.md，记录备份路径与恢复方法。覆盖、删除、提权或不可逆操作先说明并取得用户确认；存在旧目录时优先保留旧目录并使用新版本目录。
 7. 安装 SAT CLI、LICENSE 与四个技能：统一入口 skills/seekey-agent-toolkit，以及 design-principles、project-goals、empirical-research；确保各技能的 SKILL.md、templates/、checklists/、examples/ 完整可读。若当前 Orca/Astra 版本明确支持项目/会话级原生技能加载，按该方式接入；否则用显式绝对路径读取各 SKILL.md。不得把未验证的原生自动加载写成已验证，不修改全局技能目录。
 8. 如需要把 sat 加入 PATH，只改当前用户级 PATH：先备份旧值、保留其他条目、不写系统级 PATH/注册表，记录修改与恢复命令；否则用启动器绝对路径调用。不要改动已有 DeepSeek 原厂 Flash、Codex HTTPS/代理或其他模型配置。
 
@@ -102,7 +102,7 @@ SAT 把长期设计原则（P）、可量化目标（G）、实证研究（R）�
 ```text
 你是已验证宿主上的 SAT 部署智能体。请先读取 https://raw.githubusercontent.com/seekeyl/seekey-agent-toolkit/main/docs/AI-DEPLOY.md 与 https://raw.githubusercontent.com/seekeyl/seekey-agent-toolkit/main/README.md ；若 raw 不可达，改用 GitHub 页面 https://github.com/seekeyl/seekey-agent-toolkit/blob/main/docs/AI-DEPLOY.md 与 https://github.com/seekeyl/seekey-agent-toolkit/blob/main/README.md ，或只在当前工作区 tmp 下的全新目录克隆 https://github.com/seekeyl/seekey-agent-toolkit.git 后读取本地 docs/AI-DEPLOY.md 与 README.md。
 
-按指南自动适配当前操作系统与依赖：能核验的官方/本地已构建产物才复用，否则从公开源码构建；部署 SAT CLI 与四个技能（统一入口 seekey-agent-toolkit 及 design-principles、project-goals、empirical-research，保留模板、清单与示例；原生加载仅在该宿主确认支持时使用，否则显式路径读取）。部署前备份已有内容；工具目录与业务项目隔离；仅按需修改当前用户级 PATH 并先备份，不改系统级配置、模型/渠道、其他项目或其他程序，不安装管理服务，不泄露凭据。确保保留 LICENSE。
+按指南自动适配当前操作系统与依赖（路径自动检测，或使用通用环境变量 SAT_HOME、BIZ_PROJECT 及明确占位符，不硬编码本机目录）：能核验的官方/本地已构建产物才复用，否则从公开源码构建；部署 SAT CLI 与四个技能（统一入口 seekey-agent-toolkit 及 design-principles、project-goals、empirical-research，保留模板、清单与示例；原生加载仅在该宿主确认支持时使用，否则显式路径读取）。部署前备份已有内容；工具目录与业务项目隔离；仅按需修改当前用户级 PATH 并先备份，不改系统级配置、模型/渠道、其他项目或其他程序，不安装管理服务，不泄露凭据。确保保留 LICENSE。
 
 在全新隔离示例项目端到端验证启动器与 CLI、四个技能可读、init、文档检查、任务创建、next、真实证据提交、resume、acceptance check、verify，以及缺少或错误证据被拒绝；不要把示例运行在真实业务项目中。完成后报告安装版本与路径、备份与恢复方法、实际修改项、实测命令与结果、未实测项、使用方法和升级/卸载/回滚方式；高权限、覆盖或不可逆操作先向用户确认，任何结果不得虚构。
 ```
